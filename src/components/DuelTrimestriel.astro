@@ -1,0 +1,905 @@
+---
+import {
+  getCurrentQuarter,
+  resolveQuarterlyCandleDuel,
+  type QuarterlyDuelData,
+} from '../lib/duel-trimestriel';
+
+interface Props {
+  showFallbackInfo?: boolean;
+  duelResult?: {
+    duel: QuarterlyDuelData | null;
+    eligibleCount: number;
+    speciesList: string[];
+  };
+}
+
+const { showFallbackInfo = false, duelResult } = Astro.props;
+
+const quarterInfo = getCurrentQuarter();
+const resolved = duelResult ?? (await resolveQuarterlyCandleDuel(quarterInfo));
+const { duel, eligibleCount, speciesList } = resolved;
+
+const activeQuarter = duel?.quarterInfo ?? quarterInfo;
+const periodKey = activeQuarter.periodKey;
+const editionLabel = `${activeQuarter.year} - ${activeQuarter.quarter === 1 ? '1er' : `${activeQuarter.quarter}ème`} trimestre`;
+const storageKey = `duel_trimestre_vote:${periodKey}`;
+
+function getProductDetail(p: QuarterlyDuelData['productA']['product']): string {
+  if (p.description && p.description.trim()) {
+    return p.description.trim();
+  }
+  const parts = [p.poids, p.parfum].filter((v) => typeof v === 'string' && v.trim());
+  return parts.length > 0 ? parts.join(' — ') : 'Bougie artisanale coulée à la main en Lozère.';
+}
+
+function getProductGallery(p: QuarterlyDuelData['productA']['product']): string[] {
+  return [p.image, p.image2, p.image3].filter(
+    (src): src is string => typeof src === 'string' && src.trim().length > 0
+  );
+}
+---
+
+<section class="duel-section" id="duel-trimestre-section">
+  <div class="container">
+    <div class="header-atelier">
+      <h2>La Boutique est Ouverte</h2>
+      <div class="intro-text-block">
+        <p class="description-atelier">
+          Notre site passe désormais de jf-aniuta.vercel.app à <strong>jf-aniuta.fr</strong>. Un grand merci à toutes celles et ceux qui nous font confiance chaque jour et font vivre ce projet avec nous !
+        </p>
+        <p class="description-atelier">
+          <strong>Bienvenue dans notre boutique artisanale.</strong> Profitez de nos services de livraison en <strong>Colissimo</strong> ou <strong>Mondial Relay</strong>, disponibles pour la France et de nombreux pays à l'international (liste complète dans les mentions légales), pour découvrir notre collection de <strong>8 bougies "Champignons"</strong> (Cèpes, Morilles, Amanite tue-mouches et Girolle) au parfum signature <strong>Vanille Gourmande</strong>, ainsi que nos sculptures uniques en bois <strong>"Le Curieux"</strong> et <strong>"Le Majestueux"</strong>.
+        </p>
+        <p class="description-atelier">
+          L'atelier vous propose également une sélection d'<strong>accessoires faits main</strong> : boîtes à mouchoirs artisanales, miroirs de poche, cèpes séchés pour la cuisine, ainsi que des <strong>porte-clés</strong> classiques et <strong>porte-clés hôteliers personnalisés</strong>.
+        </p>
+        <p class="description-atelier">
+          Découvrez enfin les <strong>tableaux d'art peints à la main par Aniuta</strong>, des pièces uniques pour sublimer votre intérieur. Pour les commandes sur-mesure ou toute question, un bouton de contact direct vous permettra d'échanger directement avec l'artisan.
+        </p>
+      </div>
+      <a href="/boutique" class="nav-brick boutique-gold">Visiter la boutique</a>
+    </div>
+
+    {duel ? (
+      <div
+        class="duel-container"
+        id="duel-trimestre-container"
+        data-period={periodKey}
+        data-storage-key={storageKey}
+        data-name-a={duel.productA.product.nom}
+        data-name-b={duel.productB.product.nom}
+        data-href-a={duel.productA.href}
+        data-href-b={duel.productB.href}
+      >
+        <script is:inline define:vars={{ storageKey }}>
+          try {
+            if (localStorage.getItem(storageKey)) {
+              document.getElementById('duel-trimestre-container')?.classList.add('voted');
+            }
+          } catch (e) {}
+        </script>
+
+        <div class="poll-intro">
+          <h3 class="duel-title">Le Duel de l'Atelier</h3>
+          <p class="instruction">
+            Édition {editionLabel} — Deux créations, une même âme. Laquelle préférez-vous ?
+          </p>
+        </div>
+
+        <div class="duel-arena">
+          <button
+            type="button"
+            class="visual-item visual-a"
+            data-gallery={JSON.stringify(getProductGallery(duel.productA.product))}
+            data-alt={duel.productA.product.nom}
+            title={`Agrandir la photo : ${duel.productA.product.nom}`}
+            aria-label={`Agrandir la photo de ${duel.productA.product.nom}`}
+          >
+            <img
+              src={duel.productA.product.image}
+              alt={duel.productA.product.nom}
+              class="img-atelier"
+              loading="lazy"
+              decoding="async"
+            />
+          </button>
+
+          <div class="vs-calligraphy" aria-hidden="true">
+            <span class="vs-line"></span>
+            <span class="vs-text">vs</span>
+            <span class="vs-line"></span>
+          </div>
+
+          <button
+            type="button"
+            class="visual-item visual-b"
+            data-gallery={JSON.stringify(getProductGallery(duel.productB.product))}
+            data-alt={duel.productB.product.nom}
+            title={`Agrandir la photo : ${duel.productB.product.nom}`}
+            aria-label={`Agrandir la photo de ${duel.productB.product.nom}`}
+          >
+            <img
+              src={duel.productB.product.image}
+              alt={duel.productB.product.nom}
+              class="img-atelier"
+              loading="lazy"
+              decoding="async"
+            />
+          </button>
+
+          <button
+            type="button"
+            class="vote-brick vote-a"
+            data-vote-side="a"
+            data-product-id={duel.productA.product.id}
+          >
+            <div class="brick-header">
+              <span class="choice">{duel.productA.product.nom}</span>
+              <span class="vote-status-slot">
+                <span class="vote-cue">Voter →</span>
+                <span id="dt-label-a" class="vote-perc">0%</span>
+              </span>
+            </div>
+            <div class="brick-text">
+              <span class="detail">{getProductDetail(duel.productA.product)}</span>
+            </div>
+            <div class="progress-container">
+              <div id="dt-bar-a" class="progress-fill"></div>
+            </div>
+          </button>
+
+          <button
+            type="button"
+            class="vote-brick vote-b"
+            data-vote-side="b"
+            data-product-id={duel.productB.product.id}
+          >
+            <div class="brick-header">
+              <span class="choice">{duel.productB.product.nom}</span>
+              <span class="vote-status-slot">
+                <span class="vote-cue">Voter →</span>
+                <span id="dt-label-b" class="vote-perc">0%</span>
+              </span>
+            </div>
+            <div class="brick-text">
+              <span class="detail">{getProductDetail(duel.productB.product)}</span>
+            </div>
+            <div class="progress-container">
+              <div id="dt-bar-b" class="progress-fill"></div>
+            </div>
+          </button>
+        </div>
+
+        <div id="dt-vote-thanks" class="thanks-fade" aria-live="polite">
+          Merci pour votre participation.
+        </div>
+      </div>
+    ) : showFallbackInfo ? (
+      <div class="duel-container dt-fallback">
+        <h3 class="duel-title">Duel trimestriel indisponible</h3>
+        <p class="instruction" style="margin-bottom: 12px;">
+          Il faut au moins <strong>2 bougies en stock d’espèces différentes</strong> dans la catégorie
+          <code>Bougies</code> pour afficher un duel.
+        </p>
+        <p style="font-size: 0.9rem; color: var(--bois-ecorce);">
+          Trimestre : <strong>{periodKey}</strong> • Bougies éligibles :{' '}
+          <strong>{eligibleCount}</strong> • Espèces détectées :{' '}
+          <strong>{speciesList.length > 0 ? speciesList.join(', ') : 'aucune'}</strong>
+        </p>
+      </div>
+    ) : null}
+  </div>
+
+  <!-- Lightbox identique à la boutique -->
+  <div id="dt-lightbox" class="dt-lightbox-overlay" style="display: none;">
+    <span class="dt-lightbox-close" id="dt-lightbox-close">&times;</span>
+    <span class="dt-lightbox-nav dt-lightbox-prev hidden" id="dt-lightbox-prev">&#10094;</span>
+    <img class="dt-lightbox-content" id="dt-lightbox-img" alt="" />
+    <span class="dt-lightbox-nav dt-lightbox-next hidden" id="dt-lightbox-next">&#10095;</span>
+  </div>
+</section>
+
+<style>
+  .duel-section {
+    padding: 80px 0;
+    background-color: var(--fond-sable);
+  }
+
+  .header-atelier {
+    text-align: center;
+  }
+
+  .description-atelier {
+    max-width: 700px;
+    margin-left: auto;
+    margin-right: auto;
+  }
+
+  .intro-text-block .description-atelier {
+    margin-bottom: 1.5rem;
+  }
+
+  .intro-text-block {
+    margin-bottom: 40px;
+  }
+
+  /* BOUTON NAV STYLE ATELIER */
+  .nav-brick {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 15px 35px;
+    color: var(--vanille-eclat);
+    border: 2px solid var(--vanille-eclat);
+    text-transform: uppercase;
+    font-weight: 700;
+    letter-spacing: 2px;
+    transition: all 0.5s ease;
+    text-decoration: none;
+    margin-bottom: 40px;
+  }
+
+  .nav-brick:hover {
+    background-color: var(--vanille-eclat);
+    color: white !important;
+  }
+
+  /* CONTENEUR DUEL */
+  .duel-container {
+    max-width: 1100px;
+    margin: 0 auto;
+    background: white;
+    border: 1px solid var(--sable-dore);
+    padding: 40px;
+    box-shadow: 0 10px 30px rgba(74, 55, 40, 0.03);
+  }
+
+  .poll-intro {
+    text-align: center;
+  }
+
+  .duel-title {
+    font-family: var(--font-secondaire);
+    font-size: 1.6rem;
+    color: var(--brun-coco);
+    margin-bottom: 10px;
+  }
+
+  .instruction {
+    font-style: italic;
+    font-weight: 300;
+    margin-bottom: 35px;
+    color: var(--texte-galet);
+  }
+
+  /* ARÈNE : 2 GRANDES BOUGIES SUR LA MÊME LIGNE + VS CALLIGRAPHIÉ + VOTES EN DESSOUS */
+  .duel-arena {
+    display: grid;
+    grid-template-columns: 1fr 72px 1fr;
+    column-gap: 20px;
+    row-gap: 24px;
+    align-items: stretch;
+  }
+
+  .visual-a {
+    grid-column: 1;
+    grid-row: 1;
+  }
+
+  .vs-calligraphy {
+    grid-column: 2;
+    grid-row: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 14px;
+    user-select: none;
+  }
+
+  .vs-line {
+    width: 1px;
+    height: 54px;
+    background: linear-gradient(to bottom, transparent, var(--sable-dore), transparent);
+  }
+
+  .vs-text {
+    font-family: "Snell Roundhand", "Brush Script MT", "Segoe Script", var(--font-secondaire);
+    font-style: italic;
+    font-weight: 400;
+    font-size: 2.8rem;
+    line-height: 1;
+    color: var(--brun-coco);
+    letter-spacing: 0.02em;
+    text-shadow: 0 2px 8px rgba(224, 194, 151, 0.35);
+    transform: rotate(-6deg);
+  }
+
+  .visual-b {
+    grid-column: 3;
+    grid-row: 1;
+  }
+
+  .vote-a {
+    grid-column: 1;
+    grid-row: 2;
+  }
+
+  .vote-b {
+    grid-column: 3;
+    grid-row: 2;
+  }
+
+  .visual-item {
+    width: 100%;
+    height: 100%;
+    padding: 0;
+    margin: 0;
+    border: none;
+    background: transparent;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: zoom-in;
+  }
+
+  .visual-item:focus-visible {
+    outline: 2px solid var(--vanille-eclat);
+    outline-offset: 6px;
+    border-radius: 8px;
+  }
+
+  .img-atelier {
+    max-width: 100%;
+    max-height: 450px;
+    width: auto;
+    height: auto;
+    display: block;
+    border-radius: 8px;
+    border: 1px solid var(--sable-dore);
+    box-shadow: 0 8px 22px rgba(74, 55, 40, 0.1);
+    transition: transform 0.35s ease, box-shadow 0.35s ease, border-color 0.35s ease;
+  }
+
+  .visual-item:hover .img-atelier,
+  .visual-item:focus-visible .img-atelier {
+    transform: scale(1.02);
+    border-color: var(--vanille-eclat);
+    box-shadow: 0 14px 30px rgba(74, 55, 40, 0.16);
+  }
+
+  /* VOTE BRICKS (INTERACTIVES AU SURVOL) */
+  .vote-brick {
+    background: var(--fond-ecume);
+    border: 1.5px solid var(--brun-coco);
+    padding: 22px;
+    cursor: pointer;
+    text-align: left;
+    width: 100%;
+    display: flex;
+    flex-direction: column;
+    font-family: var(--font-principale);
+    transition: border-color 0.25s ease, background-color 0.25s ease, transform 0.2s ease, box-shadow 0.25s ease;
+  }
+
+  .vote-brick:hover,
+  .vote-brick:focus-visible {
+    border-color: var(--vanille-eclat);
+    background-color: white;
+    transform: translateY(-3px);
+    box-shadow: 0 8px 20px rgba(74, 55, 40, 0.1);
+    outline: none;
+  }
+
+  .vote-brick:active {
+    transform: translateY(-1px);
+    box-shadow: 0 4px 12px rgba(74, 55, 40, 0.08);
+  }
+
+  .brick-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+    width: 100%;
+  }
+
+  .choice {
+    font-weight: 700;
+    text-transform: uppercase;
+    font-size: 0.9rem;
+    letter-spacing: 1px;
+    color: var(--brun-profond);
+  }
+
+  .vote-status-slot {
+    display: inline-flex;
+    align-items: center;
+    flex-shrink: 0;
+  }
+
+  .vote-cue {
+    font-size: 0.72rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 1px;
+    color: var(--bois-flotte);
+    border: 1px solid var(--sable-dore);
+    background: var(--vanille-pure);
+    padding: 3px 9px;
+    border-radius: 3px;
+    transition: background-color 0.25s ease, color 0.25s ease, border-color 0.25s ease;
+  }
+
+  .vote-brick:hover .vote-cue,
+  .vote-brick:focus-visible .vote-cue {
+    background-color: var(--vanille-eclat);
+    border-color: var(--vanille-eclat);
+    color: white;
+  }
+
+  .voted .vote-cue {
+    display: none;
+  }
+
+  .brick-text {
+    flex: 1;
+  }
+
+  .detail {
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+    font-size: 0.85rem;
+    margin-top: 6px;
+    color: var(--texte-galet);
+    font-weight: 300;
+  }
+
+  /* JAUGES MINIMALISTES */
+  .progress-container {
+    height: 4px;
+    background: rgba(224, 194, 151, 0.2);
+    margin-top: 15px;
+    visibility: hidden;
+    overflow: hidden;
+  }
+
+  .voted .progress-container {
+    visibility: visible;
+  }
+
+  .progress-fill {
+    height: 100%;
+    background: var(--vanille-eclat);
+    width: 0;
+    transition: width 2.5s cubic-bezier(0.1, 0.5, 0.2, 1);
+  }
+
+  .thanks-fade {
+    opacity: 0;
+    margin-top: 40px;
+    padding: 25px;
+    text-align: center;
+    background-color: var(--vanille-brume);
+    border: 1px dashed var(--sable-dore);
+    border-radius: 8px;
+    color: var(--brun-coco);
+    transition: opacity 1s ease, transform 0.6s ease;
+    transform: translateY(10px);
+    min-height: 100px;
+  }
+
+  .vote-perc {
+    display: none;
+    font-weight: 800;
+    color: var(--vanille-eclat);
+    flex-shrink: 0;
+  }
+
+  .voted .vote-perc {
+    display: inline-block;
+  }
+
+  .voted .thanks-fade {
+    opacity: 1;
+    transform: translateY(0);
+    display: block;
+  }
+
+  .voted .vote-brick {
+    cursor: default;
+    pointer-events: none;
+    background-color: white;
+    border-width: 1px;
+    border-color: var(--sable-dore);
+    transform: none;
+    box-shadow: none;
+  }
+
+  .voted .vote-brick.is-user-choice {
+    border-color: var(--vanille-eclat);
+    background-color: var(--vanille-brume);
+  }
+
+  .voted .vote-brick:hover {
+    border-color: var(--sable-dore);
+    transform: none;
+    box-shadow: none;
+  }
+
+  .dt-fallback {
+    text-align: center;
+  }
+
+  /* LIGHTBOX */
+  .dt-lightbox-overlay {
+    position: fixed;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    background: rgba(45, 34, 26, 0.85);
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    z-index: 2000;
+    cursor: pointer;
+    animation: dtFadeIn 0.25s ease;
+  }
+
+  .dt-lightbox-content {
+    max-width: 90%;
+    max-height: 85%;
+    object-fit: contain;
+    box-shadow: 0 10px 40px rgba(0, 0, 0, 0.5);
+    border: 4px solid var(--vanille-pure);
+    border-radius: 4px;
+    cursor: default;
+    background: white;
+  }
+
+  .dt-lightbox-close {
+    position: absolute;
+    top: 20px;
+    right: 35px;
+    color: var(--vanille-pure);
+    font-size: 40px;
+    font-weight: bold;
+    cursor: pointer;
+    transition: color 0.3s ease;
+    line-height: 1;
+  }
+
+  .dt-lightbox-close:hover {
+    color: var(--vanille-eclat);
+  }
+
+  .dt-lightbox-nav {
+    position: absolute;
+    top: 50%;
+    transform: translateY(-50%);
+    font-size: 2.5rem;
+    color: var(--vanille-pure);
+    cursor: pointer;
+    padding: 20px;
+    user-select: none;
+    transition: background-color 0.3s ease;
+  }
+
+  .dt-lightbox-nav:hover {
+    background-color: rgba(0, 0, 0, 0.25);
+  }
+
+  .dt-lightbox-prev {
+    left: 15px;
+  }
+
+  .dt-lightbox-next {
+    right: 15px;
+  }
+
+  .dt-lightbox-nav.hidden {
+    display: none;
+  }
+
+  @keyframes dtFadeIn {
+    from { opacity: 0; }
+    to { opacity: 1; }
+  }
+
+  @media (max-width: 850px) {
+    .duel-container {
+      padding: 20px;
+    }
+
+    .duel-arena {
+      grid-template-columns: 1fr 44px 1fr;
+      column-gap: 10px;
+      row-gap: 16px;
+    }
+
+    .img-atelier {
+      max-height: 240px;
+    }
+
+    .vs-line {
+      height: 28px;
+    }
+
+    .vs-text {
+      font-size: 1.9rem;
+    }
+
+    .vote-a {
+      grid-column: 1 / -1;
+      grid-row: 2;
+    }
+
+    .vote-b {
+      grid-column: 1 / -1;
+      grid-row: 3;
+    }
+  }
+</style>
+
+<script is:inline>
+  (function () {
+    const lightboxState = {
+      images: [],
+      currentIndex: 0,
+      alt: '',
+    };
+
+    function openDuelLightbox(images, alt) {
+      const overlay = document.getElementById('dt-lightbox');
+      const imgEl = document.getElementById('dt-lightbox-img');
+      const prevBtn = document.getElementById('dt-lightbox-prev');
+      const nextBtn = document.getElementById('dt-lightbox-next');
+
+      if (!overlay || !imgEl || !images.length) return;
+
+      lightboxState.images = images;
+      lightboxState.currentIndex = 0;
+      lightboxState.alt = alt || '';
+
+      imgEl.src = images[0];
+      imgEl.alt = lightboxState.alt;
+      overlay.style.display = 'flex';
+      document.body.style.overflow = 'hidden';
+
+      const showNav = images.length > 1;
+      prevBtn?.classList.toggle('hidden', !showNav);
+      nextBtn?.classList.toggle('hidden', !showNav);
+    }
+
+    function closeDuelLightbox() {
+      const overlay = document.getElementById('dt-lightbox');
+      if (overlay) overlay.style.display = 'none';
+      document.body.style.overflow = 'auto';
+    }
+
+    function stepDuelLightbox(delta, event) {
+      if (event) event.stopPropagation();
+      if (lightboxState.images.length <= 1) return;
+      lightboxState.currentIndex =
+        (lightboxState.currentIndex + delta + lightboxState.images.length) %
+        lightboxState.images.length;
+      const imgEl = document.getElementById('dt-lightbox-img');
+      if (imgEl) imgEl.src = lightboxState.images[lightboxState.currentIndex];
+    }
+
+    function getDuelContext() {
+      const container = document.getElementById('duel-trimestre-container');
+      if (!container) return null;
+      return {
+        container,
+        periodKey: container.dataset.period || '',
+        storageKey: container.dataset.storageKey || '',
+        nameA: container.dataset.nameA || 'Bougie A',
+        nameB: container.dataset.nameB || 'Bougie B',
+        hrefA: container.dataset.hrefA || '/boutique',
+        hrefB: container.dataset.hrefB || '/boutique',
+        barA: document.getElementById('dt-bar-a'),
+        barB: document.getElementById('dt-bar-b'),
+        labelA: document.getElementById('dt-label-a'),
+        labelB: document.getElementById('dt-label-b'),
+        thanksEl: document.getElementById('dt-vote-thanks'),
+        buttons: container.querySelectorAll('.vote-brick'),
+        visuals: container.querySelectorAll('.visual-item'),
+      };
+    }
+
+    function readSavedVote(storageKey) {
+      try {
+        const raw = localStorage.getItem(storageKey);
+        if (!raw) return null;
+        return JSON.parse(raw);
+      } catch (e) {
+        return null;
+      }
+    }
+
+    function renderThanksContent(ctx, choice, perA, perB) {
+      if (!ctx.thanksEl) return;
+
+      ctx.thanksEl.textContent = '';
+
+      const wrapper = document.createElement('div');
+      wrapper.className = 'thanks-content';
+
+      const titleP = document.createElement('p');
+      titleP.style.fontFamily = 'var(--font-secondaire)';
+      titleP.style.fontStyle = 'italic';
+      titleP.style.fontSize = '1.1rem';
+      titleP.style.marginBottom = '10px';
+      titleP.textContent = 'Merci pour votre participation !';
+
+      const linkP = document.createElement('p');
+      linkP.style.marginBottom = '15px';
+      linkP.append('Retrouvez ');
+
+      if (choice === 'a' || choice === 'b') {
+        const chosenName = choice === 'a' ? ctx.nameA : ctx.nameB;
+        const chosenHref = choice === 'a' ? ctx.hrefA : ctx.hrefB;
+        const link = document.createElement('a');
+        link.href = chosenHref;
+        link.style.color = 'inherit';
+        link.style.textDecoration = 'underline';
+        const strong = document.createElement('strong');
+        strong.textContent = chosenName;
+        link.appendChild(strong);
+        linkP.appendChild(link);
+      } else {
+        const strong = document.createElement('strong');
+        strong.textContent = 'votre bougie préférée';
+        linkP.appendChild(strong);
+      }
+      linkP.append(' et nos créations artisanales dans la boutique.');
+
+      const resultsDiv = document.createElement('div');
+      resultsDiv.style.fontWeight = '800';
+      resultsDiv.style.color = 'var(--vanille-eclat)';
+      resultsDiv.style.letterSpacing = '1px';
+      resultsDiv.style.fontSize = '0.9rem';
+      resultsDiv.style.textTransform = 'uppercase';
+      resultsDiv.style.borderTop = '1px solid rgba(224, 194, 151, 0.3)';
+      resultsDiv.style.paddingTop = '15px';
+      resultsDiv.textContent = `Résultats : ${ctx.nameA} ${perA}% — ${ctx.nameB} ${perB}%`;
+
+      wrapper.appendChild(titleP);
+      wrapper.appendChild(linkP);
+      wrapper.appendChild(resultsDiv);
+      ctx.thanksEl.appendChild(wrapper);
+    }
+
+    function displayPollResults(ctx, data) {
+      if (!ctx || !data) return;
+
+      ctx.container.classList.add('voted');
+
+      const saved = readSavedVote(ctx.storageKey);
+      const pA = Number.isInteger(data.perA) ? data.perA : 0;
+      const pB = Number.isInteger(data.perB) ? data.perB : 0;
+
+      renderThanksContent(ctx, saved?.choice, pA, pB);
+
+      if (ctx.barA) ctx.barA.style.width = pA + '%';
+      if (ctx.barB) ctx.barB.style.width = pB + '%';
+      if (ctx.labelA) ctx.labelA.innerText = pA + '%';
+      if (ctx.labelB) ctx.labelB.innerText = pB + '%';
+
+      ctx.buttons.forEach((btn) => {
+        const side = btn.getAttribute('data-vote-side');
+        btn.classList.toggle('is-user-choice', saved?.choice === side);
+        btn.style.pointerEvents = 'none';
+      });
+    }
+
+    async function refreshResults(ctx) {
+      try {
+        const res = await fetch(`/api/vote-trimestre?quarter=${encodeURIComponent(ctx.periodKey)}`);
+        if (!res.ok) return;
+        const data = await res.json();
+        displayPollResults(ctx, data);
+      } catch (e) {
+        console.error('Erreur de chargement du duel trimestriel', e);
+      }
+    }
+
+    async function handleVote(ctx, choice, productId) {
+      if (readSavedVote(ctx.storageKey)) return;
+
+      try {
+        const response = await fetch('/api/vote-trimestre', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ choice, quarter: ctx.periodKey }),
+        });
+
+        const data = await response.json();
+
+        if (response.ok) {
+          try {
+            localStorage.setItem(
+              ctx.storageKey,
+              JSON.stringify({ choice, productId, votedAt: new Date().toISOString() })
+            );
+          } catch (e) {}
+          displayPollResults(ctx, data);
+          window.dispatchEvent(new CustomEvent('duel-trimestre-updated', { detail: data }));
+        } else if (ctx.thanksEl) {
+          ctx.container.classList.add('voted');
+          ctx.thanksEl.innerText = data.error || 'Une erreur est survenue.';
+        }
+      } catch (err) {
+        if (ctx.thanksEl) {
+          ctx.container.classList.add('voted');
+          ctx.thanksEl.innerText = 'Impossible de joindre le serveur.';
+        }
+      }
+    }
+
+    function initLightbox() {
+      const overlay = document.getElementById('dt-lightbox');
+      if (!overlay || overlay.dataset.initialized) return;
+      overlay.dataset.initialized = 'true';
+
+      overlay.addEventListener('click', closeDuelLightbox);
+      document.getElementById('dt-lightbox-close')?.addEventListener('click', closeDuelLightbox);
+      document.getElementById('dt-lightbox-img')?.addEventListener('click', (e) => e.stopPropagation());
+      document.getElementById('dt-lightbox-prev')?.addEventListener('click', (e) => stepDuelLightbox(-1, e));
+      document.getElementById('dt-lightbox-next')?.addEventListener('click', (e) => stepDuelLightbox(1, e));
+      document.addEventListener('keydown', (e) => {
+        if (overlay.style.display === 'flex') {
+          if (e.key === 'Escape') closeDuelLightbox();
+          else if (e.key === 'ArrowLeft') stepDuelLightbox(-1);
+          else if (e.key === 'ArrowRight') stepDuelLightbox(1);
+        }
+      });
+    }
+
+    function initQuarterlyPoll() {
+      initLightbox();
+
+      const ctx = getDuelContext();
+      if (!ctx) return;
+
+      if (!ctx.container.dataset.initialized) {
+        ctx.container.dataset.initialized = 'true';
+
+        ctx.visuals.forEach((item) => {
+          item.addEventListener('click', () => {
+            let gallery = [];
+            try {
+              gallery = JSON.parse(item.getAttribute('data-gallery') || '[]');
+            } catch (e) {
+              gallery = [];
+            }
+            openDuelLightbox(gallery, item.getAttribute('data-alt') || '');
+          });
+        });
+
+        ctx.buttons.forEach((btn) => {
+          btn.addEventListener('click', () => {
+            const side = btn.getAttribute('data-vote-side');
+            const productId = btn.getAttribute('data-product-id') || '';
+            if (side === 'a' || side === 'b') {
+              handleVote(ctx, side, productId);
+            }
+          });
+        });
+      }
+
+      if (readSavedVote(ctx.storageKey)) {
+        refreshResults(ctx);
+      }
+    }
+
+    document.addEventListener('astro:page-load', initQuarterlyPoll);
+    if (document.readyState === 'complete') initQuarterlyPoll();
+    else window.addEventListener('load', initQuarterlyPoll);
+  })();
+</script>
