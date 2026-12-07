@@ -7,6 +7,7 @@ const siteUrl = import.meta.env.SITE || "https://jf-aniuta.fr";
 const currentYear = new Date().getFullYear();
 
 import PhoneProtect from '../components/PhoneProtect.astro';
+import NeigeNoel from '../components/NeigeNoel.astro';
 
 // 3. Imports pour la performance
 import '../styles/fa/css/brands.min.css';
@@ -216,6 +217,7 @@ const schemaData = JSON.stringify({
     </style>
 </head>
 <body>
+    <NeigeNoel />
 
 <main>
     <div class="snowflake-artisan" aria-hidden="true">
