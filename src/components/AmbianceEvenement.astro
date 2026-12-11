@@ -1,0 +1,350 @@
+---
+const path = Astro.url.pathname;
+const exclureEffet = path.startsWith('/success');
+---
+
+{!exclureEffet && (
+  <>
+    <canvas id="ambiance-evenement" aria-hidden="true"></canvas>
+
+    <style>
+      #ambiance-evenement {
+        position: fixed;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        pointer-events: none;
+        z-index: 9999;
+      }
+
+      @media print {
+        #ambiance-evenement {
+          display: none !important;
+        }
+      }
+    </style>
+
+    <script>
+      (function () {
+        if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+
+        // Événements d'1 jour placés en premier pour être prioritaires
+        const EVENEMENTS = [
+          { id: 'jf-birthday',     start: '01-29', end: '01-29', type: 'confettis' },
+          { id: 'aniuta-birthday', start: '11-24', end: '11-24', type: 'confettis' },
+          { id: 'new-year',        start: '01-01', end: '01-15', type: 'etoiles' },
+          { id: 'valentines-day',  start: '02-01', end: '02-14', type: 'coeurs' },
+          { id: 'easter',          start: '03-25', end: '04-10', type: 'printemps' },
+          { id: 'mothers-day',     start: '05-15', end: '05-31', type: 'printemps' },
+          { id: 'fathers-day',     start: '06-07', end: '06-21', type: 'lueurs' },
+          { id: 'halloween',       start: '10-15', end: '10-31', type: 'chauves-souris' },
+          { id: 'christmas',       start: '11-20', end: '12-31', type: 'neige' }
+        ];
+
+        const now = new Date();
+        const mm = String(now.getMonth() + 1).padStart(2, '0');
+        const dd = String(now.getDate()).padStart(2, '0');
+        const today = `${mm}-${dd}`;
+
+        const actif = EVENEMENTS.find((ev) => today >= ev.start && today <= ev.end);
+        if (!actif) return;
+
+        const canvasEl = document.getElementById('ambiance-evenement');
+        if (!(canvasEl instanceof HTMLCanvasElement)) return;
+        const canvas: HTMLCanvasElement = canvasEl;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) return;
+
+        let w = (canvas.width = window.innerWidth);
+        let h = (canvas.height = window.innerHeight);
+
+        window.addEventListener('resize', () => {
+          w = canvas.width = window.innerWidth;
+          h = canvas.height = window.innerHeight;
+        });
+
+        const isMobile = w < 768;
+        const type = actif.type;
+
+        // Neige : identique à l'origine
+        if (type === 'neige') {
+          const nbFlocons = isMobile ? 45 : 80;
+          const flocons = Array.from({ length: nbFlocons }, () => ({
+            x: Math.random() * w,
+            y: Math.random() * h,
+            r: Math.random() * 3.3 + 1.5,
+            d: Math.random() * 0.65 + 0.3,
+            a: Math.random() * Math.PI * 2
+          }));
+
+          function animerNeige() {
+            if (!ctx) return;
+            ctx.clearRect(0, 0, w, h);
+            ctx.fillStyle = 'rgba(255, 255, 255, 0.8)';
+            ctx.shadowColor = 'rgba(120, 140, 160, 0.35)';
+            ctx.shadowBlur = 3;
+            ctx.beginPath();
+
+            for (const f of flocons) {
+              f.y += f.d;
+              f.a += 0.01;
+              f.x += Math.sin(f.a) * 0.4;
+
+              if (f.y > h) {
+                f.y = -5;
+                f.x = Math.random() * w;
+              }
+              if (f.x > w) f.x = 0;
+              if (f.x < 0) f.x = w;
+
+              ctx.moveTo(f.x, f.y);
+              ctx.arc(f.x, f.y, f.r, 0, Math.PI * 2);
+            }
+
+            ctx.fill();
+            requestAnimationFrame(animerNeige);
+          }
+
+          animerNeige();
+          return;
+        }
+
+        const palettes: Record<string, string[]> = {
+          confettis: ['#ff4d6d', '#ffb703', '#3a86ff', '#2ec4b6', '#9b5de5', '#fb8500'],
+          etoiles: ['#ffd60a', '#ffc300', '#ffe14d', '#f5b700'],
+          coeurs: ['#e63946', '#ff4d6d', '#ff758f', '#d90429'],
+          petalesPrintemps: ['#ff9ebb', '#ffc2d4', '#f7b2bd', '#ffd6e0', '#fff0f5'],
+          feuillesPrintemps: ['#52b788', '#74c69d', '#95d5b2', '#80ed99', '#a7c957'],
+          lueurs: ['#ffbe0b', '#fb8500', '#ffd166'],
+          'chauves-souris': ['#c97b63', '#d4a373', '#b5654d']
+        };
+
+        const count =
+          type === 'confettis' ? (isMobile ? 16 : 26) :
+          type === 'chauves-souris' ? (isMobile ? 5 : 8) :
+          (isMobile ? 10 : 16);
+
+        const items = Array.from({ length: count }, (_, idx) => {
+          let sousType = type;
+          let color = '#c97b63';
+
+          if (type === 'printemps') {
+            sousType = idx % 2 === 0 ? 'petale' : 'feuille';
+            const list = sousType === 'petale' ? palettes.petalesPrintemps : palettes.feuillesPrintemps;
+            color = list[Math.floor(Math.random() * list.length)];
+          } else if (palettes[type]) {
+            const list = palettes[type];
+            color = list[Math.floor(Math.random() * list.length)];
+          }
+
+          const monte = type === 'etoiles' || type === 'lueurs';
+          const vole = type === 'chauves-souris';
+
+          return {
+            x: Math.random() * w,
+            y: Math.random() * h,
+            size:
+              vole ? Math.random() * 5.5 + 8.5 :
+              type === 'etoiles' ? Math.random() * 3.8 + 4.5 :
+              Math.random() * 3.5 + 3,
+            vy: monte
+              ? -(Math.random() * 0.4 + 0.18)
+              : vole
+              ? Math.random() * 0.35 + 0.16
+              : Math.random() * 0.5 + 0.25,
+            vx: vole
+              ? (Math.random() > 0.5 ? 1 : -1) * (Math.random() * 0.48 + 0.3)
+              : 0,
+            phase: Math.random() * Math.PI * 2,
+            rot: Math.random() * Math.PI * 2,
+            vRot: (Math.random() - 0.5) * 0.025,
+            sousType,
+            color
+          };
+        });
+
+        function dessinerEtoile(x: number, y: number, r: number, color: string) {
+          if (!ctx) return;
+          ctx.save();
+          ctx.translate(x, y);
+          ctx.globalAlpha = 0.45;
+          ctx.fillStyle = color;
+          ctx.beginPath();
+          for (let i = 0; i < 5; i++) {
+            const angleOuter = (i * Math.PI * 2) / 5 - Math.PI / 2;
+            const angleInner = angleOuter + Math.PI / 5;
+            const ox = Math.cos(angleOuter) * r;
+            const oy = Math.sin(angleOuter) * r;
+            const ix = Math.cos(angleInner) * (r * 0.45);
+            const iy = Math.sin(angleInner) * (r * 0.45);
+            if (i === 0) ctx.moveTo(ox, oy);
+            else ctx.lineTo(ox, oy);
+            ctx.lineTo(ix, iy);
+          }
+          ctx.closePath();
+          ctx.fill();
+          ctx.restore();
+        }
+
+        function dessinerCoeur(x: number, y: number, s: number, color: string) {
+          if (!ctx) return;
+          ctx.save();
+          ctx.translate(x, y);
+          ctx.globalAlpha = 0.42;
+          ctx.fillStyle = color;
+          ctx.beginPath();
+          ctx.moveTo(0, s * 0.35);
+          ctx.bezierCurveTo(-s * 0.5, -s * 0.35, -s * 1.15, s * 0.15, 0, s * 1.15);
+          ctx.bezierCurveTo(s * 1.15, s * 0.15, s * 0.5, -s * 0.35, 0, s * 0.35);
+          ctx.closePath();
+          ctx.fill();
+          ctx.restore();
+        }
+
+        function dessinerPetale(x: number, y: number, s: number, rot: number, color: string) {
+          if (!ctx) return;
+          ctx.save();
+          ctx.translate(x, y);
+          ctx.rotate(rot);
+          ctx.globalAlpha = 0.48;
+          ctx.fillStyle = color;
+          ctx.beginPath();
+          ctx.moveTo(0, -s);
+          ctx.bezierCurveTo(s * 0.9, -s * 0.4, s * 0.8, s * 0.7, 0, s);
+          ctx.bezierCurveTo(-s * 0.8, s * 0.7, -s * 0.9, -s * 0.4, 0, -s);
+          ctx.closePath();
+          ctx.fill();
+          ctx.restore();
+        }
+
+        function dessinerFeuille(x: number, y: number, s: number, rot: number, color: string) {
+          if (!ctx) return;
+          ctx.save();
+          ctx.translate(x, y);
+          ctx.rotate(rot);
+          ctx.globalAlpha = 0.45;
+          ctx.fillStyle = color;
+          ctx.beginPath();
+          ctx.moveTo(-s * 1.2, 0);
+          ctx.quadraticCurveTo(0, -s * 0.85, s * 1.2, 0);
+          ctx.quadraticCurveTo(0, s * 0.85, -s * 1.2, 0);
+          ctx.closePath();
+          ctx.fill();
+
+          ctx.strokeStyle = 'rgba(255, 255, 255, 0.35)';
+          ctx.lineWidth = 0.8;
+          ctx.beginPath();
+          ctx.moveTo(-s * 0.9, 0);
+          ctx.lineTo(s * 0.85, 0);
+          ctx.stroke();
+          ctx.restore();
+        }
+
+        function dessinerChauveSouris(x: number, y: number, s: number, wingPhase: number, color: string) {
+          if (!ctx) return;
+          const aileY = Math.sin(wingPhase) * s * 0.52;
+          ctx.save();
+          ctx.translate(x, y);
+          ctx.globalAlpha = 0.42;
+          ctx.fillStyle = color;
+
+          ctx.beginPath();
+          ctx.ellipse(0, 0, s * 0.24, s * 0.36, 0, 0, Math.PI * 2);
+          ctx.fill();
+
+          ctx.beginPath();
+          ctx.moveTo(-s * 0.14, -s * 0.25);
+          ctx.lineTo(-s * 0.22, -s * 0.55);
+          ctx.lineTo(-s * 0.03, -s * 0.32);
+          ctx.moveTo(s * 0.14, -s * 0.25);
+          ctx.lineTo(s * 0.22, -s * 0.55);
+          ctx.lineTo(s * 0.03, -s * 0.32);
+          ctx.fill();
+
+          ctx.beginPath();
+          ctx.moveTo(-s * 0.15, -s * 0.05);
+          ctx.quadraticCurveTo(-s * 0.75, -s * 0.65 + aileY, -s * 1.25, -s * 0.1 + aileY);
+          ctx.quadraticCurveTo(-s * 0.85, s * 0.05 + aileY * 0.6, -s * 0.65, s * 0.22 + aileY * 0.4);
+          ctx.quadraticCurveTo(-s * 0.35, s * 0.08, -s * 0.15, s * 0.15);
+          ctx.closePath();
+          ctx.fill();
+
+          ctx.beginPath();
+          ctx.moveTo(s * 0.15, -s * 0.05);
+          ctx.quadraticCurveTo(s * 0.75, -s * 0.65 + aileY, s * 1.25, -s * 0.1 + aileY);
+          ctx.quadraticCurveTo(s * 0.85, s * 0.05 + aileY * 0.6, s * 0.65, s * 0.22 + aileY * 0.4);
+          ctx.quadraticCurveTo(s * 0.35, s * 0.08, s * 0.15, s * 0.15);
+          ctx.closePath();
+          ctx.fill();
+
+          ctx.restore();
+        }
+
+        function animer() {
+          if (!ctx) return;
+          ctx.clearRect(0, 0, w, h);
+
+          for (const p of items) {
+            p.y += p.vy;
+            p.phase += type === 'chauves-souris' ? 0.12 : 0.014;
+            p.rot += p.vRot;
+
+            if (type === 'chauves-souris') {
+              p.x += p.vx + Math.cos(p.phase * 0.4) * 0.3;
+              if (p.x > w + 30) p.x = -30;
+              if (p.x < -30) p.x = w + 30;
+              if (p.y > h + 25) {
+                p.y = -25;
+                p.x = Math.random() * w;
+              }
+            } else {
+              p.x += Math.sin(p.phase) * 0.4;
+              if (p.vy > 0 && p.y > h + 16) {
+                p.y = -16;
+                p.x = Math.random() * w;
+              }
+              if (p.vy < 0 && p.y < -16) {
+                p.y = h + 16;
+                p.x = Math.random() * w;
+              }
+              if (p.x > w + 16) p.x = -16;
+              if (p.x < -16) p.x = w + 16;
+            }
+
+            if (type === 'chauves-souris') {
+              dessinerChauveSouris(p.x, p.y, p.size, p.phase, p.color);
+            } else if (type === 'etoiles') {
+              dessinerEtoile(p.x, p.y, p.size, p.color);
+            } else if (type === 'confettis') {
+              ctx.save();
+              ctx.translate(p.x, p.y);
+              ctx.rotate(p.rot);
+              ctx.globalAlpha = 0.45;
+              ctx.fillStyle = p.color;
+              ctx.fillRect(-p.size * 0.8, -p.size * 0.45, p.size * 1.6, p.size * 0.9);
+              ctx.restore();
+            } else if (type === 'coeurs') {
+              dessinerCoeur(p.x, p.y, p.size * 1.1, p.color);
+            } else if (p.sousType === 'petale') {
+              dessinerPetale(p.x, p.y, p.size * 1.1, p.rot, p.color);
+            } else if (p.sousType === 'feuille') {
+              dessinerFeuille(p.x, p.y, p.size * 1.05, p.rot, p.color);
+            } else if (type === 'lueurs') {
+              ctx.save();
+              ctx.globalAlpha = 0.4;
+              ctx.fillStyle = p.color;
+              ctx.beginPath();
+              ctx.arc(p.x, p.y, p.size * 0.65, 0, Math.PI * 2);
+              ctx.fill();
+              ctx.restore();
+            }
+          }
+
+          requestAnimationFrame(animer);
+        }
+
+        animer();
+      })();
+    </script>
+  </>
+)}
