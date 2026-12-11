@@ -274,7 +274,7 @@ const activePage = Astro.url.searchParams.get('page') || '1';
                         <strong>{p.nom}</strong>
                         {p.enMagasinUniquement && <span class="badge-atelier"><i class="fa-solid fa-shop"></i> ATELIER</span>}
                         {p.isUnique && <span class="badge-atelier badge-unique"><i class="fa-solid fa-gem"></i> UNIQUE</span>}
-                        {(p.image2 || p.image3) && <i class="fa-solid fa-images badge-multi-img" title="Plusieurs images"></i>}
+                        {(p.image2 || p.image3 || p.image4) && <i class="fa-solid fa-images badge-multi-img" title="Plusieurs images"></i>}
                         <br/>
                         <small style="color:#888">{p.categorie}</small>
                     </td>
@@ -398,6 +398,11 @@ const activePage = Astro.url.searchParams.get('page') || '1';
                 <label>Image 3 (Optionnel)</label>
                 <input type="text" id="p-img-3" />
                 <button type="button" class="btn-upload" onclick="openUploadWidget('p-img-3')"><i class="fa-solid fa-cloud-arrow-up"></i> Télécharger</button>
+            </div>
+            <div class="field">
+                <label>Image 4 (Optionnel)</label>
+                <input type="text" id="p-img-4" />
+                <button type="button" class="btn-upload" onclick="openUploadWidget('p-img-4')"><i class="fa-solid fa-cloud-arrow-up"></i> Télécharger</button>
             </div>
             <div class="field full">
                 <label>Description Courte</label>
@@ -670,6 +675,7 @@ const activePage = Astro.url.searchParams.get('page') || '1';
             (document.getElementById('p-img') as HTMLInputElement).value = data.image || "";
             (document.getElementById('p-img-2') as HTMLInputElement).value = data.image2 || "";
             (document.getElementById('p-img-3') as HTMLInputElement).value = data.image3 || "";
+            (document.getElementById('p-img-4') as HTMLInputElement).value = data.image4 || "";
             (document.getElementById('p-desc') as HTMLTextAreaElement).value = data.description || "";
             (document.getElementById('prev-img') as HTMLImageElement).src = data.image || "";
             (document.getElementById('p-poids-num') as HTMLInputElement).value = data.poids ? data.poids.replace('g', '') : '';
@@ -689,6 +695,7 @@ const activePage = Astro.url.searchParams.get('page') || '1';
             (document.getElementById('prev-img') as HTMLImageElement).src = "";
             (document.getElementById('p-img-2') as HTMLInputElement).value = "";
             (document.getElementById('p-img-3') as HTMLInputElement).value = "";
+            (document.getElementById('p-img-4') as HTMLInputElement).value = "";
             (document.getElementById('p-store-only') as HTMLInputElement).checked = false;
             (document.getElementById('p-is-unique') as HTMLInputElement).checked = false;
 
@@ -732,6 +739,7 @@ const activePage = Astro.url.searchParams.get('page') || '1';
             image: (document.getElementById('p-img') as HTMLInputElement).value,
             image2: (document.getElementById('p-img-2') as HTMLInputElement).value,
             image3: (document.getElementById('p-img-3') as HTMLInputElement).value,
+            image4: (document.getElementById('p-img-4') as HTMLInputElement).value,
             description: (document.getElementById('p-desc') as HTMLTextAreaElement).value,
             stock: parseInt((document.getElementById('p-stock') as HTMLSelectElement).value),
             ordre: finalOrdre,

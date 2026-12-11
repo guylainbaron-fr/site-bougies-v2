@@ -80,6 +80,9 @@ export const GET: APIRoute = async ({ request }) => {
     if (p.image3 && p.image3.trim()) {
       additionalImagesXml.push(`<g:additional_image_link>${escapeXml(toAbsoluteUrl(p.image3, siteUrl))}</g:additional_image_link>`);
     }
+    if (p.image4 && p.image4.trim()) {
+      additionalImagesXml.push(`<g:additional_image_link>${escapeXml(toAbsoluteUrl(p.image4, siteUrl))}</g:additional_image_link>`);
+    }
 
     return `
     <item>

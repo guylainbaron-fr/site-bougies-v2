@@ -441,6 +441,14 @@ const schemaData = JSON.stringify({
                     alt="Miniature 3" 
                 />
             )}
+            {produit.image4 && (
+                <img 
+                    src={produit.image4} 
+                    class="thumb-img" 
+                    onclick={`event.stopPropagation(); changeMainImage('${produit.id}', '${produit.image4}', this)`} 
+                    alt="Miniature 4" 
+                />
+            )}
         </>
     )}
 </div>

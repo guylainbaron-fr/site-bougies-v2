@@ -13,6 +13,7 @@ export interface Produit { // Export the interface
     image: string;
     image2: string;
     image3: string;
+    image4: string;
     description: string;
     stock: number;
     isUnique: boolean;
@@ -53,6 +54,7 @@ export async function POST({ request }) {
                 image: typeof payload.image === 'string' ? payload.image.trim() : '',
                 image2: typeof payload.image2 === 'string' ? payload.image2.trim() : '',
                 image3: typeof payload.image3 === 'string' ? payload.image3.trim() : '',
+                image4: typeof payload.image4 === 'string' ? payload.image4.trim() : '',
                 description: typeof payload.description === 'string' ? payload.description.trim() : '',
                 stock: typeof payload.stock === 'number' && payload.stock >= 0 ? Math.floor(payload.stock) : 0,
                 isUnique: typeof payload.isUnique === 'boolean' ? payload.isUnique : false,

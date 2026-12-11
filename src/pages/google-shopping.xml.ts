@@ -72,13 +72,16 @@ export const GET: APIRoute = async ({ request }) => {
       productType = 'Maison > Décoration > Tableaux';
     }
 
-    // Images additionnelles (image2, image3)
+    // Images additionnelles (image2, image3, image4)
     const additionalImagesXml: string[] = [];
     if (p.image2 && p.image2.trim()) {
       additionalImagesXml.push(`<g:additional_image_link>${escapeXml(p.image2.trim())}</g:additional_image_link>`);
     }
     if (p.image3 && p.image3.trim()) {
       additionalImagesXml.push(`<g:additional_image_link>${escapeXml(p.image3.trim())}</g:additional_image_link>`);
+    }
+    if (p.image4 && p.image4.trim()) {
+      additionalImagesXml.push(`<g:additional_image_link>${escapeXml(p.image4.trim())}</g:additional_image_link>`);
     }
 
     return `
