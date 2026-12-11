@@ -16,17 +16,26 @@ const exclureNeige = path.startsWith('/success');
         pointer-events: none;
         z-index: 9999;
       }
+
+      @media print {
+        #neige-noel {
+          display: none !important;
+        }
+      }
     </style>
 
     <script>
       (function () {
-        // --- CONFIGURATION DES DATES (calée sur la holiday bar : 20 nov -> 31 déc) ---
-        // Format : (année, mois - 1, jour) -> Novembre = 10, Décembre = 11
-        const DEBUT = new Date(2026, 10, 20); // 20 novembre 2026
-        const FIN = new Date(2026, 11, 31, 23, 59, 59); // 31 décembre 2026 inclus
+        // --- CONFIGURATION DES DATES (récurrente chaque année : 20 nov -> 31 déc) ---
+        const DEBUT = '11-20';
+        const FIN = '12-31';
 
         const maintenant = new Date();
-        if (maintenant < DEBUT || maintenant > FIN) return;
+        const mm = String(maintenant.getMonth() + 1).padStart(2, '0');
+        const dd = String(maintenant.getDate()).padStart(2, '0');
+        const aujourdHui = `${mm}-${dd}`;
+
+        if (aujourdHui < DEBUT || aujourdHui > FIN) return;
 
         if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
 
