@@ -222,13 +222,17 @@ export const POST: APIRoute = async ({ request }) => {
         }
 
         // Ajout dynamique des méthodes de paiement locales
-        const paymentMethodTypes: Stripe.Checkout.SessionCreateParams.PaymentMethodType[] = ['card'];
-        if (finalShippingCountry === 'BE') {
-            paymentMethodTypes.push('bancontact');
-        }
-        if (finalShippingCountry === 'NL') {
-            paymentMethodTypes.push('ideal');
-        }
+const paymentMethodTypes: Stripe.Checkout.SessionCreateParams.PaymentMethodType[] = ['card'];
+if (finalShippingCountry === 'BE') {
+    paymentMethodTypes.push('bancontact');
+}
+if (finalShippingCountry === 'NL') {
+    paymentMethodTypes.push('ideal');
+}
+const weroCountries = ['FR', 'BE', 'DE', 'LU', 'NL'];
+if (weroCountries.includes(finalShippingCountry)) {
+    paymentMethodTypes.push('wero' as Stripe.Checkout.SessionCreateParams.PaymentMethodType);
+}
 
         // On définit un délai d'expiration de 30 minutes (1800 secondes) au lieu des 24h par défaut.
         const expiresAt = Math.floor(Date.now() / 1000) + 1800;
