@@ -5,9 +5,9 @@ const stripe = new Stripe(import.meta.env.STRIPE_SECRET_KEY);
 
 export const GET: APIRoute = async () => {
     try {
-        // On récupère les 20 dernières sessions de paiement terminées
+        // On récupère les 100 dernières sessions de paiement terminées
         const sessions = await stripe.checkout.sessions.list({
-            limit: 20,
+            limit: 100,
             status: 'complete',
             expand: ['data.payment_intent', 'data.line_items'] // Indispensable pour avoir le détail des articles
         });
