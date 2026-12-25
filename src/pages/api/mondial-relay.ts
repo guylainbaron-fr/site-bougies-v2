@@ -1,8 +1,8 @@
 import CryptoJS from 'crypto-js';
 import { parseStringPromise } from 'xml2js';
 
-const ENSEIGNE = "TTMRSDBX";
-const KEY = "9ytnxVCC";
+const ENSEIGNE = import.meta.env.MONDIAL_RELAY_ENSEIGNE;
+const KEY = import.meta.env.MONDIAL_RELAY_KEY;
 
 const PAYS_CONFIG: Record<string, { regex: RegExp, example: string }> = {
     "FR": { regex: /^\d{5}$/, example: "75001" },
@@ -16,8 +16,6 @@ const PAYS_CONFIG: Record<string, { regex: RegExp, example: string }> = {
 
 const PAYS_AUTORISES = Object.keys(PAYS_CONFIG);
 
-
-
 /**
  * Formate les horaires issus du XML WSI4
  */
@@ -26,26 +24,39 @@ function formatHoraires(horaireNode: any): string {
         return "Fermé";
     }
 
-    // Dans WSI4, les horaires sont souvent dans horaireNode.string (un tableau)
     const blocs = horaireNode.string || [];
     const blocsArray = Array.isArray(blocs) ? blocs : [blocs];
 
-    const formatted = blocsArray
-        .filter((b: string) => b !== "0000")
-        .map((b: string) => `${b.substring(0, 2)}:${b.substring(2, 4)}`);
+    const validBlocs = blocsArray
+        .map((b: any) => String(b ?? '').trim())
+        .filter((b: string) => /^\d{4}$/.test(b) && b !== "0000");
 
-    if (formatted.length === 0) return "Fermé";
+    if (validBlocs.length === 0) return "Fermé";
 
-    let res = [];
-    for (let i = 0; i < formatted.length; i += 2) {
-        if (formatted[i + 1]) res.push(`${formatted[i]}–${formatted[i + 1]}`);
+    const res: string[] = [];
+    for (let i = 0; i < validBlocs.length; i += 2) {
+        const start = validBlocs[i];
+        const end = validBlocs[i + 1];
+        if (start && end) {
+            res.push(`${start.slice(0, 2)}:${start.slice(2, 4)}–${end.slice(0, 2)}:${end.slice(2, 4)}`);
+        }
     }
-    return res.join(' / ');
+
+    return res.length > 0 ? res.join(' / ') : "Fermé";
 }
 
 export async function GET({ url }: { url: URL }) {
+    if (!ENSEIGNE || !KEY) {
+        return new Response(JSON.stringify({ error: "Configuration Mondial Relay manquante" }), { status: 500 });
+    }
+
     let cp = url.searchParams.get('cp');
-    const poids = url.searchParams.get('poids') || "0";
+    const poidsRaw = url.searchParams.get('poids') || "0";
+    const poidsNum = Number(poidsRaw);
+    if (!Number.isFinite(poidsNum) || poidsNum < 0 || poidsNum > 30000) {
+        return new Response(JSON.stringify({ error: "Poids invalide" }), { status: 400 });
+    }
+    const poids = String(Math.floor(poidsNum));
     const nombreResultats = "10";
 
     const paysParam = (url.searchParams.get('pays') || "FR").toUpperCase();
@@ -75,24 +86,24 @@ export async function GET({ url }: { url: URL }) {
      * Ordre : Enseigne + Pays + NumPointRelais + Ville + CP + Latitude + Longitude + Taille + Poids + Action + DelaiEnvoi + RayonRecherche + TypeActivite + NACE + NombreResultats + Cle
      * Note : On laisse les champs vides pour ceux qu'on n'utilise pas.
      */
-    const chaineSecurite = 
-        ENSEIGNE + 
-        paysParam + 
+    const chaineSecurite =
+        ENSEIGNE +
+        paysParam +
         "" + // NumPointRelais
         "" + // Ville
-        cp + 
+        cp +
         "" + // Latitude
         "" + // Longitude
         "" + // Taille
-        poids + 
+        poids +
         "" + // Action
         "" + // DelaiEnvoi
         "" + // RayonRecherche
         "" + // TypeActivite
         "" + // NACE
-        nombreResultats + 
+        nombreResultats +
         KEY;
-    
+
     const security = CryptoJS.MD5(chaineSecurite).toString().toUpperCase();
 
     const soapEnvelope = `<?xml version="1.0" encoding="utf-8"?>
@@ -130,9 +141,9 @@ export async function GET({ url }: { url: URL }) {
         });
 
         const xmlData = await response.text();
-        const result = await parseStringPromise(xmlData, { 
+        const result = await parseStringPromise(xmlData, {
             explicitArray: false,
-            tagNameProcessors: [(name) => name.replace('soap:', '')] 
+            tagNameProcessors: [(name) => name.replace('soap:', '')]
         });
 
         const searchResult = result.Envelope.Body.WSI4_PointRelais_RechercheResponse.WSI4_PointRelais_RechercheResult;
@@ -151,8 +162,9 @@ export async function GET({ url }: { url: URL }) {
         const jours = ['Lundi', 'Mardi', 'Mercredi', 'Jeudi', 'Vendredi', 'Samedi', 'Dimanche'];
 
         const points = pointsBruts.map((p: any) => {
-            const isLocker = p.LgAdr1.includes("LOCKER") || p.LgAdr1.includes("24/7");
-            
+            const addr = String(p.LgAdr1 || '');
+            const isLocker = addr.includes("LOCKER") || addr.includes("24/7");
+
             const hor_list = jours.map(j => {
                 let h = formatHoraires(p[`Horaires_${j}`]);
                 if (isLocker && (h === "Fermé" || h === "")) h = "Ouvert 24h/24";

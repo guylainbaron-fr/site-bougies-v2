@@ -23,7 +23,7 @@ function withSecurityHeaders(response: Response): Response {
   // HSTS (Force HTTPS pendant 1 an)
   headers.set('Strict-Transport-Security', 'max-age=31536000; includeSubDomains; preload');
   // CSP renforcée : Ajout de cdnjs.cloudflare.com pour FontAwesome et sécurisation accrue
-  
+
   const cspDirectives = {
     "default-src": ["'self'", "https:"],
     "script-src": ["'self'", "'unsafe-inline'", "'unsafe-eval'", "https://cdnjs.cloudflare.com", "https://ajax.googleapis.com", "https://widget.mondialrelay.com", "https://maps.googleapis.com", "https://upload-widget.cloudinary.com", "https://js.stripe.com", "https://*.vercel-scripts.com", "https://*.vercel-insights.com"],
@@ -53,10 +53,11 @@ export const onRequest: MiddlewareHandler = async (context, next) => {
   const isProtectedPath = context.url.pathname.startsWith("/dashboard-48") ||
                          context.url.pathname.startsWith("/api/admin-proxy") ||
                          context.url.pathname.startsWith("/api/admin-list-orders") ||
-                         context.url.pathname.startsWith("/api/admin-update-order"); 
+                         context.url.pathname.startsWith("/api/admin-update-order") ||
+                         context.url.pathname.startsWith("/api/admin-invoice") ||
+                         context.url.pathname.startsWith("/api/gestion-produits");
 
   if (isProtectedPath) {
-    
     // Récupération de l'IP
     const rawIP = context.request.headers.get('x-real-ip') || context.request.headers.get('x-forwarded-for') || "Anonyme";
     const userIP = rawIP.split(',')[0].trim();
@@ -78,7 +79,6 @@ export const onRequest: MiddlewareHandler = async (context, next) => {
 
       const USER_OK = import.meta.env.DASHBOARD_USER;
       const PASS_OK = import.meta.env.DASHBOARD_PASS;
-      const ADMIN_TOKEN = import.meta.env.ADMIN_TOKEN;
 
       // 1. Vérification si l'IP est temporairement bloquée
       try {
@@ -100,7 +100,7 @@ export const onRequest: MiddlewareHandler = async (context, next) => {
         const parts = auth.split(" ");
         try {
           if (parts.length !== 2) throw new Error("Format d'authentification invalide");
-          
+
           // Décodage sécurisé : atob peut échouer si parts[1] n'est pas du base64 valide
           const decoded = atob(parts[1] || "");
           const authParts = decoded.split(":");
@@ -114,7 +114,7 @@ export const onRequest: MiddlewareHandler = async (context, next) => {
           } else {
             // ÉCHEC : On incrémente le compteur
             const attempts = await kv.incr(`failed_attempts:${userIP}`).catch(() => 0) as number;
-            
+
             // Au bout de 5 erreurs, blocage 15 min (900 sec)
             if (attempts >= 5) {
               await kv.set(`brute_force_lock:${userIP}`, "true", { ex: 900 }).catch(() => {});
@@ -123,12 +123,10 @@ export const onRequest: MiddlewareHandler = async (context, next) => {
           }
         } catch (decodeError) {
           console.warn("Middleware: Failed to decode Basic Auth credentials", decodeError);
-          // Traiter comme un échec d'authentification pour éviter de révéler des informations
         }
       }
     } catch (error) {
       console.error("Middleware Error:", error);
-      // On ne bloque pas si c'est juste une erreur de log
     }
 
     // Demande de Basic Auth

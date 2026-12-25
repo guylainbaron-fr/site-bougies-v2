@@ -249,14 +249,21 @@ const schemaData = JSON.stringify({
         window.currentInvoiceId = 'FACTURE';
 
         // On construit l'URL de l'API en fonction du paramètre présent
-        const apiUrl = adminPi 
-            ? `/api/claim-invoice?admin_pi=${adminPi}`
-            : `/api/claim-invoice?session_id=${sessionId}`;
+        const apiUrl = adminPi
+            ? `/api/admin-invoice?admin_pi=${encodeURIComponent(adminPi)}`
+            : `/api/claim-invoice?session_id=${encodeURIComponent(sessionId)}`;
         try {
             const response = await fetch(apiUrl);
-            const data = await response.json();
+            if (response.status === 401 && adminPi) {
+                summaryDiv.innerHTML = `
+                    <p style="text-align:center; color: var(--bois-ecorce); padding: 20px; background: var(--fond-sable); border-radius: 8px;">
+                        Authentification administrateur requise pour consulter cette facture.
+                    </p>`;
+                return;
+            }
 
-            if (data.error) throw new Error(data.error);
+            const data = await response.json();
+            if (!response.ok || data.error) throw new Error(data.error || `HTTP ${response.status}`);
 
             // RÉCUPÉRATION IDENTIQUE AU DASHBOARD
             // On extrait les métadonnées directement de la session Stripe

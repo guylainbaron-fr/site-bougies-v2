@@ -1,33 +1,43 @@
-import type { APIRoute } from 'astro';
+import type { APIRoute } from "astro";
 
 export const prerender = false;
 
-// This endpoint acts as a secure proxy for dashboard API calls.
-// It is protected by the middleware using Basic Auth.
-// It adds the ADMIN_TOKEN on the server-side before forwarding the request
-// to the actual /api/gestion-produits endpoint, thus keeping ADMIN_TOKEN secret.
+const JSON_NO_STORE = {
+  "Content-Type": "application/json",
+  "Cache-Control": "no-store",
+};
+
 export const POST: APIRoute = async ({ request }) => {
-    try {
-        // Détection dynamique de l'URL du site à partir de la requête
-        const url = new URL(request.url);
-        const siteUrl = `${url.protocol}//${url.host}`;
+  try {
+    const url = new URL(request.url);
+    const siteUrl = `${url.protocol}//${url.host}`;
+    const body = await request.text();
 
-        const body = await request.json(); // Get the payload from the dashboard
+    const headers: Record<string, string> = {
+      "Content-Type": "application/json",
+    };
 
-        // Forward the request to the actual API endpoint, adding the ADMIN_TOKEN
-        const apiResponse = await fetch(`${siteUrl}/api/gestion-produits`, {
-            method: 'POST',
-            headers: {
-                'Content-Type': 'application/json',
-                'Authorization': `Bearer ${import.meta.env.ADMIN_TOKEN}` // ADMIN_TOKEN added securely on server
-            },
-            body: JSON.stringify(body)
-        });
-
-        const data = await apiResponse.json();
-        return new Response(JSON.stringify(data), { status: apiResponse.status });
-    } catch (e) {
-        console.error("Erreur Proxy Admin:", e);
-        return new Response(JSON.stringify({ error: `Erreur du proxy admin : ${e instanceof Error ? e.message : 'Erreur inconnue'}` }), { status: 500 });
+    const auth = request.headers.get("authorization");
+    if (auth) {
+      headers["Authorization"] = auth;
     }
+
+    const apiResponse = await fetch(`${siteUrl}/api/gestion-produits`, {
+      method: "POST",
+      headers,
+      body,
+    });
+
+    const text = await apiResponse.text();
+    return new Response(text, {
+      status: apiResponse.status,
+      headers: JSON_NO_STORE,
+    });
+  } catch (e) {
+    console.error("Erreur Proxy Admin:", e);
+    return new Response(
+      JSON.stringify({ error: "Erreur du proxy admin" }),
+      { status: 500, headers: JSON_NO_STORE }
+    );
+  }
 };

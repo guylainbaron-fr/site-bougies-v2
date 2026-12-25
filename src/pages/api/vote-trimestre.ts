@@ -10,11 +10,20 @@ import {
 export const prerender = false;
 
 const QUARTER_REGEX = /^\d{4}-T[1-4]$/;
+const VOTE_COOLDOWN_SECONDS = 30;
 
 const NO_CACHE_HEADERS = {
   'Content-Type': 'application/json; charset=utf-8',
   'Cache-Control': 'no-store',
 };
+
+function getClientIp(request: Request): string {
+  const rawIp =
+    request.headers.get('x-real-ip') ||
+    request.headers.get('x-forwarded-for') ||
+    'unknown';
+  return rawIp.split(',')[0].trim().slice(0, 64) || 'unknown';
+}
 
 export const GET: APIRoute = async ({ url }) => {
   try {
@@ -68,6 +77,22 @@ export const POST: APIRoute = async ({ request }) => {
         JSON.stringify({ error: 'Aucun duel de bougies actif pour ce trimestre.' }),
         { status: 404, headers: NO_CACHE_HEADERS }
       );
+    }
+
+    // Anti-spam léger : 1 vote / 30s par IP et par trimestre
+    const ip = getClientIp(request);
+    const rateLimitKey = `vote_rate:${quarterInfo.periodKey}:${ip}`;
+    try {
+      const alreadyVotedRecently = await kv.get(rateLimitKey);
+      if (alreadyVotedRecently) {
+        return new Response(
+          JSON.stringify({ error: 'Tu as déjà voté récemment, réessaie dans quelques instants.' }),
+          { status: 429, headers: NO_CACHE_HEADERS }
+        );
+      }
+      await kv.set(rateLimitKey, '1', { ex: VOTE_COOLDOWN_SECONDS });
+    } catch (rateError) {
+      console.warn('Vote rate-limit KV indisponible, poursuite du vote:', rateError);
     }
 
     const { voteAKey, voteBKey } = getQuarterKvKeys(quarterInfo.periodKey);
