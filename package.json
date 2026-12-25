@@ -9,14 +9,14 @@
     "astro": "astro"
   },
   "dependencies": {
-    "@astrojs/rss": "^4.0.19",
-    "@astrojs/sitemap": "^3.7.4",
-    "@astrojs/vercel": "^11.0.20",
+    "@astrojs/rss": "^4.0.20",
+    "@astrojs/sitemap": "^3.7.8",
+    "@astrojs/vercel": "^12.0.3",
     "@fontsource/poppins": "^5.2.7",
     "@vercel/analytics": "^2.0.1",
     "@vercel/kv": "^1.0.1",
     "@vercel/speed-insights": "^2.0.0",
-    "astro": "^7.4.7",
+    "astro": "^7.5.3",
     "crypto-js": "^4.2.0",
     "qrcode": "^1.5.4",
     "stripe": "^22.1.0",
