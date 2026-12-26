@@ -1,19 +1,10 @@
 // src/pages/pinterest.xml.ts
 import type { APIRoute } from 'astro';
 import { kv } from '../lib/kv';
-import type { Produit } from './api/gestion-produits';
+import type { Produit } from '../lib/produits-admin';
+import { escapeXml, isSafeImageUrl } from '../lib/security';
 
 export const prerender = false;
-
-function escapeXml(unsafe: string | null | undefined): string {
-  if (!unsafe) return '';
-  return unsafe
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&apos;');
-}
 
 function toAbsoluteUrl(pathOrUrl: string, siteUrl: string): string {
   const trimmed = pathOrUrl.trim();
@@ -54,7 +45,7 @@ export const GET: APIRoute = async ({ request }) => {
     if (p.parfum) fullDescription += ` Senteur : ${p.parfum}.`;
     if (p.poids) fullDescription += ` Poids : ${p.poids}.`;
 
-    const mainImage = p.image
+    const mainImage = isSafeImageUrl(p.image)
       ? toAbsoluteUrl(p.image, siteUrl)
       : `${siteUrl}/images/logo_512.png`;
 
@@ -74,14 +65,10 @@ export const GET: APIRoute = async ({ request }) => {
     }
 
     const additionalImagesXml: string[] = [];
-    if (p.image2 && p.image2.trim()) {
-      additionalImagesXml.push(`<g:additional_image_link>${escapeXml(toAbsoluteUrl(p.image2, siteUrl))}</g:additional_image_link>`);
-    }
-    if (p.image3 && p.image3.trim()) {
-      additionalImagesXml.push(`<g:additional_image_link>${escapeXml(toAbsoluteUrl(p.image3, siteUrl))}</g:additional_image_link>`);
-    }
-    if (p.image4 && p.image4.trim()) {
-      additionalImagesXml.push(`<g:additional_image_link>${escapeXml(toAbsoluteUrl(p.image4, siteUrl))}</g:additional_image_link>`);
+    for (const extraImg of [p.image2, p.image3, p.image4]) {
+      if (isSafeImageUrl(extraImg)) {
+        additionalImagesXml.push(`<g:additional_image_link>${escapeXml(toAbsoluteUrl(extraImg!, siteUrl))}</g:additional_image_link>`);
+      }
     }
 
     return `
@@ -106,7 +93,7 @@ export const GET: APIRoute = async ({ request }) => {
 <rss version="2.0" xmlns:g="http://base.google.com/ns/1.0">
   <channel>
     <title>Catalogue Pinterest | Jean-François &amp; Aniuta</title>
-    <link>${siteUrl}/boutique</link>
+    <link>${escapeXml(siteUrl)}/boutique</link>
     <description>Catalogue officiel des créations artisanales de Jean-François et Aniuta (Bougies et Sculptures).</description>
     ${itemsXml}
   </channel>

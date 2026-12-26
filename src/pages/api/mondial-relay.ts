@@ -1,13 +1,22 @@
 import CryptoJS from 'crypto-js';
 import { parseStringPromise } from 'xml2js';
+import type { APIRoute } from 'astro';
+import { checkRateLimit, escapeXml, getClientIp } from '../../lib/security';
+
+export const prerender = false;
 
 const ENSEIGNE = import.meta.env.MONDIAL_RELAY_ENSEIGNE;
 const KEY = import.meta.env.MONDIAL_RELAY_KEY;
 
+const JSON_HEADERS = {
+    'Content-Type': 'application/json; charset=utf-8',
+    'Cache-Control': 'no-store',
+};
+
 const PAYS_CONFIG: Record<string, { regex: RegExp, example: string }> = {
     "FR": { regex: /^\d{5}$/, example: "75001" },
     "BE": { regex: /^\d{4}$/, example: "1000" },
-    "LU": { regex: /^\d{4}$/, example: "L-1234" },
+    "LU": { regex: /^(?:L-)?\d{4}$/, example: "L-1234" },
     "NL": { regex: /^\d{4} ?[A-Z]{2}$/i, example: "1012 AB" },
     "ES": { regex: /^\d{5}$/, example: "28001" },
     "PT": { regex: /^\d{4}-\d{3}$/, example: "1000-001" },
@@ -16,9 +25,6 @@ const PAYS_CONFIG: Record<string, { regex: RegExp, example: string }> = {
 
 const PAYS_AUTORISES = Object.keys(PAYS_CONFIG);
 
-/**
- * Formate les horaires issus du XML WSI4
- */
 function formatHoraires(horaireNode: any): string {
     if (!horaireNode || (typeof horaireNode === 'object' && horaireNode['$']?.['xsi:nil'] === 'true')) {
         return "Fermé";
@@ -45,16 +51,22 @@ function formatHoraires(horaireNode: any): string {
     return res.length > 0 ? res.join(' / ') : "Fermé";
 }
 
-export async function GET({ url }: { url: URL }) {
+export const GET: APIRoute = async ({ request, url, clientAddress }) => {
     if (!ENSEIGNE || !KEY) {
-        return new Response(JSON.stringify({ error: "Configuration Mondial Relay manquante" }), { status: 500 });
+        return new Response(JSON.stringify({ error: "Configuration Mondial Relay manquante" }), { status: 500, headers: JSON_HEADERS });
+    }
+
+    const ip = getClientIp(request, clientAddress);
+    const { allowed } = await checkRateLimit(`rate_limit_mr:${ip}`, 30, 60);
+    if (!allowed) {
+        return new Response(JSON.stringify({ error: "Trop de recherches. Patientez une minute." }), { status: 429, headers: JSON_HEADERS });
     }
 
     let cp = url.searchParams.get('cp');
     const poidsRaw = url.searchParams.get('poids') || "0";
     const poidsNum = Number(poidsRaw);
     if (!Number.isFinite(poidsNum) || poidsNum < 0 || poidsNum > 30000) {
-        return new Response(JSON.stringify({ error: "Poids invalide" }), { status: 400 });
+        return new Response(JSON.stringify({ error: "Poids invalide" }), { status: 400, headers: JSON_HEADERS });
     }
     const poids = String(Math.floor(poidsNum));
     const nombreResultats = "10";
@@ -62,45 +74,39 @@ export async function GET({ url }: { url: URL }) {
     const paysParam = (url.searchParams.get('pays') || "FR").toUpperCase();
 
     if (!cp) {
-        return new Response(JSON.stringify({ error: "Code postal manquant" }), { status: 400 });
+        return new Response(JSON.stringify({ error: "Code postal manquant" }), { status: 400, headers: JSON_HEADERS });
     }
 
     if (!PAYS_AUTORISES.includes(paysParam)) {
-        return new Response(JSON.stringify({ error: `Le pays '${paysParam}' n'est pas desservi.` }), { status: 400 });
+        return new Response(JSON.stringify({ error: `Le pays '${paysParam}' n'est pas desservi.` }), { status: 400, headers: JSON_HEADERS });
     }
 
-    // Nettoyage et validation du code postal
     cp = cp.trim().toUpperCase();
     if (paysParam === 'LU' && /^\d{4}$/.test(cp)) {
-        cp = `L-${cp}`; // Ajoute le préfixe pour le Luxembourg si manquant
+        cp = `L-${cp}`;
     }
 
     const countryConfig = PAYS_CONFIG[paysParam];
     if (countryConfig && !countryConfig.regex.test(cp)) {
         const errorMsg = `Format de code postal invalide pour ${paysParam}. Exemple attendu : ${countryConfig.example}.`;
-        return new Response(JSON.stringify({ error: errorMsg }), { status: 400 });
+        return new Response(JSON.stringify({ error: errorMsg }), { status: 400, headers: JSON_HEADERS });
     }
 
-    /**
-     * ALGORITHME MD5 WSI4
-     * Ordre : Enseigne + Pays + NumPointRelais + Ville + CP + Latitude + Longitude + Taille + Poids + Action + DelaiEnvoi + RayonRecherche + TypeActivite + NACE + NombreResultats + Cle
-     * Note : On laisse les champs vides pour ceux qu'on n'utilise pas.
-     */
     const chaineSecurite =
         ENSEIGNE +
         paysParam +
-        "" + // NumPointRelais
-        "" + // Ville
+        "" +
+        "" +
         cp +
-        "" + // Latitude
-        "" + // Longitude
-        "" + // Taille
+        "" +
+        "" +
+        "" +
         poids +
-        "" + // Action
-        "" + // DelaiEnvoi
-        "" + // RayonRecherche
-        "" + // TypeActivite
-        "" + // NACE
+        "" +
+        "" +
+        "" +
+        "" +
+        "" +
         nombreResultats +
         KEY;
 
@@ -110,22 +116,22 @@ export async function GET({ url }: { url: URL }) {
 <soap:Envelope xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:soap="http://schemas.xmlsoap.org/soap/envelope/">
   <soap:Body>
     <WSI4_PointRelais_Recherche xmlns="http://www.mondialrelay.fr/webservice/">
-      <Enseigne>${ENSEIGNE}</Enseigne>
-      <Pays>${paysParam}</Pays>
+      <Enseigne>${escapeXml(ENSEIGNE)}</Enseigne>
+      <Pays>${escapeXml(paysParam)}</Pays>
       <NumPointRelais></NumPointRelais>
       <Ville></Ville>
-      <CP>${cp}</CP>
+      <CP>${escapeXml(cp)}</CP>
       <Latitude></Latitude>
       <Longitude></Longitude>
       <Taille></Taille>
-      <Poids>${poids}</Poids>
+      <Poids>${escapeXml(poids)}</Poids>
       <Action></Action>
       <DelaiEnvoi></DelaiEnvoi>
       <RayonRecherche></RayonRecherche>
       <TypeActivite></TypeActivite>
       <NACE></NACE>
-      <NombreResultats>${nombreResultats}</NombreResultats>
-      <Security>${security}</Security>
+      <NombreResultats>${escapeXml(nombreResultats)}</NombreResultats>
+      <Security>${escapeXml(security)}</Security>
     </WSI4_PointRelais_Recherche>
   </soap:Body>
 </soap:Envelope>`;
@@ -149,12 +155,12 @@ export async function GET({ url }: { url: URL }) {
         const searchResult = result.Envelope.Body.WSI4_PointRelais_RechercheResponse.WSI4_PointRelais_RechercheResult;
 
         if (searchResult.STAT !== "0") {
-            return new Response(JSON.stringify({ error: `Erreur MR STAT ${searchResult.STAT}` }), { status: 200 });
+            console.warn("Mondial Relay STAT:", searchResult.STAT);
+            return new Response(JSON.stringify({ error: "Impossible de rechercher les points relais pour ce code postal." }), { status: 200, headers: JSON_HEADERS });
         }
 
-        // Si aucun point relais n'est retourné, on renvoie une liste vide proprement
         if (!searchResult.PointsRelais || !searchResult.PointsRelais.PointRelais_Details) {
-            return new Response(JSON.stringify({ points: [] }), { status: 200 });
+            return new Response(JSON.stringify({ points: [] }), { status: 200, headers: JSON_HEADERS });
         }
         let pointsBruts = searchResult.PointsRelais.PointRelais_Details;
         if (!Array.isArray(pointsBruts)) pointsBruts = [pointsBruts];
@@ -172,18 +178,18 @@ export async function GET({ url }: { url: URL }) {
             });
 
             return {
-                id: p.Num,
-                nom: p.LgAdr1,
-                adresse: p.LgAdr3,
-                cp: p.CP,
-                ville: p.Ville,
+                id: String(p.Num || ''),
+                nom: String(p.LgAdr1 || ''),
+                adresse: String(p.LgAdr3 || ''),
+                cp: String(p.CP || ''),
+                ville: String(p.Ville || ''),
                 horaires: hor_list
             };
         });
 
-        return new Response(JSON.stringify({ points }), { status: 200 });
-
+        return new Response(JSON.stringify({ points }), { status: 200, headers: JSON_HEADERS });
     } catch (error) {
-        return new Response(JSON.stringify({ error: "Crash API" }), { status: 500 });
+        console.error("Erreur Mondial Relay:", error);
+        return new Response(JSON.stringify({ error: "Service Mondial Relay momentanément indisponible." }), { status: 500, headers: JSON_HEADERS });
     }
-}
+};

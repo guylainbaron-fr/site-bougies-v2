@@ -6,24 +6,16 @@ import {
   getQuarterVoteResults,
   resolveQuarterlyCandleDuel,
 } from '../../lib/duel-trimestriel';
+import { checkRateLimit, getClientIp, isSameOrigin } from '../../lib/security';
 
 export const prerender = false;
 
 const QUARTER_REGEX = /^\d{4}-T[1-4]$/;
-const VOTE_COOLDOWN_SECONDS = 30;
 
 const NO_CACHE_HEADERS = {
   'Content-Type': 'application/json; charset=utf-8',
   'Cache-Control': 'no-store',
 };
-
-function getClientIp(request: Request): string {
-  const rawIp =
-    request.headers.get('x-real-ip') ||
-    request.headers.get('x-forwarded-for') ||
-    'unknown';
-  return rawIp.split(',')[0].trim().slice(0, 64) || 'unknown';
-}
 
 export const GET: APIRoute = async ({ url }) => {
   try {
@@ -47,8 +39,32 @@ export const GET: APIRoute = async ({ url }) => {
   }
 };
 
-export const POST: APIRoute = async ({ request }) => {
+export const POST: APIRoute = async ({ request, clientAddress }) => {
   try {
+    const reqUrl = new URL(request.url);
+    if (!isSameOrigin(request, reqUrl)) {
+      return new Response(JSON.stringify({ error: 'Origine non autorisée.' }), {
+        status: 403,
+        headers: NO_CACHE_HEADERS,
+      });
+    }
+
+    const quarterInfo = getCurrentQuarter();
+    const ip = getClientIp(request, clientAddress);
+
+    // Anti-spam / anti-bourrage d'urnes (max 3 votes par IP et par trimestre)
+    const { allowed } = await checkRateLimit(
+      `rate_limit_vote:${quarterInfo.periodKey}:${ip}`,
+      3,
+      60 * 60 * 24
+    );
+    if (!allowed) {
+      return new Response(JSON.stringify({ error: 'Vous avez déjà voté pour ce trimestre.' }), {
+        status: 429,
+        headers: NO_CACHE_HEADERS,
+      });
+    }
+
     const body = await request.json().catch(() => null);
     const choice = body?.choice;
     const clientQuarter = typeof body?.quarter === 'string' ? body.quarter.trim() : undefined;
@@ -60,7 +76,6 @@ export const POST: APIRoute = async ({ request }) => {
       });
     }
 
-    const quarterInfo = getCurrentQuarter();
     if (clientQuarter && clientQuarter !== quarterInfo.periodKey) {
       return new Response(
         JSON.stringify({
@@ -77,22 +92,6 @@ export const POST: APIRoute = async ({ request }) => {
         JSON.stringify({ error: 'Aucun duel de bougies actif pour ce trimestre.' }),
         { status: 404, headers: NO_CACHE_HEADERS }
       );
-    }
-
-    // Anti-spam léger : 1 vote / 30s par IP et par trimestre
-    const ip = getClientIp(request);
-    const rateLimitKey = `vote_rate:${quarterInfo.periodKey}:${ip}`;
-    try {
-      const alreadyVotedRecently = await kv.get(rateLimitKey);
-      if (alreadyVotedRecently) {
-        return new Response(
-          JSON.stringify({ error: 'Tu as déjà voté récemment, réessaie dans quelques instants.' }),
-          { status: 429, headers: NO_CACHE_HEADERS }
-        );
-      }
-      await kv.set(rateLimitKey, '1', { ex: VOTE_COOLDOWN_SECONDS });
-    } catch (rateError) {
-      console.warn('Vote rate-limit KV indisponible, poursuite du vote:', rateError);
     }
 
     const { voteAKey, voteBKey } = getQuarterKvKeys(quarterInfo.periodKey);

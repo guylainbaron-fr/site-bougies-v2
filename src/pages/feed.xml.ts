@@ -2,7 +2,8 @@
 import rss from '@astrojs/rss';
 import type { APIRoute } from 'astro';
 import { kv } from '../lib/kv';
-import type { Produit } from './api/gestion-produits';
+import type { Produit } from '../lib/produits-admin';
+import { escapeXml, isSafeImageUrl } from '../lib/security';
 
 export const prerender = false;
 
@@ -47,7 +48,8 @@ export const GET: APIRoute = async ({ request }) => {
       trailingSlash: false,
       items: produits.map((produit) => {
         const productUrl = `/boutique#${encodeURIComponent(produit.id)}`;
-        const imageUrl = produit.image || `${siteUrl}/images/logo_512.png`;
+        const rawImageUrl = isSafeImageUrl(produit.image) ? produit.image!.trim() : `${siteUrl}/images/logo_512.png`;
+        const imageUrl = rawImageUrl.startsWith('http') ? rawImageUrl : `${siteUrl}${rawImageUrl.startsWith('/') ? '' : '/'}${rawImageUrl}`;
         const title = cleanText(produit.nom) || 'Création artisanale';
         const category = cleanText(produit.categorie) || 'Artisanat';
 
@@ -83,8 +85,8 @@ export const GET: APIRoute = async ({ request }) => {
         if (lowerImg.includes('.webp')) imageType = 'image/webp';
         else if (lowerImg.includes('.png')) imageType = 'image/png';
 
-        const safeImageUrl = imageUrl.replace(/&/g, '&amp;').replace(/"/g, '&quot;');
-        const safeId = cleanText(String(produit.id)).replace(/[<>&"]/g, '');
+        const safeImageUrl = escapeXml(imageUrl);
+        const safeId = cleanText(String(produit.id)).replace(/[<>&"']/g, '');
 
         return {
           title,
@@ -93,7 +95,7 @@ export const GET: APIRoute = async ({ request }) => {
           link: productUrl,
           customData: `
   <guid isPermaLink="false">produit-${safeId}</guid>
-  <category>${cleanText(category).replace(/[<>&"]/g, '')}</category>
+  <category>${escapeXml(category)}</category>
   ${imageUrl ? `<enclosure url="${safeImageUrl}" type="${imageType}" length="0" />` : ''}
 `.trim(),
         };

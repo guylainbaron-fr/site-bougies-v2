@@ -143,6 +143,14 @@ const currentYear = new Date().getFullYear();
 </div>
 
 <script>
+    const escapeHtml = (value) => String(value ?? '').replace(/[&<>"']/g, (ch) => ({
+        '&': '&amp;',
+        '<': '&lt;',
+        '>': '&gt;',
+        '"': '&quot;',
+        "'": '&#39;'
+    }[ch]));
+
     const getCountryFullName = (code) => {
         const countryMap = {
             'FR': 'France',
@@ -283,15 +291,24 @@ const currentYear = new Date().getFullYear();
         container.innerHTML = currentOrders.map((order) => {
             const canArchive = order.statut_livraison === 'expedie' && !order.archived;
             const canUnarchive = order.archived === true;
+            const safePi = escapeHtml(order.paymentIntentId || '');
+            const safeSession = escapeHtml(order.sessionId || '');
+            const safeStatut = escapeHtml(order.statut_livraison || 'en_attente');
+
+            const panierHtml = Array.isArray(order.panierItems) && order.panierItems.length > 0
+                ? order.panierItems
+                    .map(it => `<div class="prep-item"><span class="prep-qty">${Number(it.quantity) || 1}x</span> ${escapeHtml(it.description)}</div>`)
+                    .join('')
+                : (order.panierText ? escapeHtml(order.panierText) : '⚠️ Aucun article trouvé dans cette commande');
 
             return `
                 <article class="order-card">
                     <div class="card-top">
                         <div class="date-ref-container">
-                            <span class="order-date">${order.date}</span>
-                            <span class="order-ref">${order.paymentIntentId ? order.paymentIntentId.replace('pi_', 'INV-').substring(0, 12).toUpperCase() : 'REF: N/A'}</span>
+                            <span class="order-date">${escapeHtml(order.date)}</span>
+                            <span class="order-ref">${order.paymentIntentId ? escapeHtml(order.paymentIntentId.replace('pi_', 'INV-').substring(0, 12).toUpperCase()) : 'REF: N/A'}</span>
                         </div>
-                        <span class="order-total">${order.total.toFixed(2)} €</span>
+                        <span class="order-total">${Number(order.total || 0).toFixed(2)} €</span>
                     </div>
                     <div class="card-body">
                         <div class="badges-row">
@@ -305,37 +322,43 @@ const currentYear = new Date().getFullYear();
                             </span>
                         </div> 
 
-                        <h3 class="client-name">${order.client}</h3>
+                        <h3 class="client-name">${escapeHtml(order.client)}</h3>
                         <div class="client-contact">
-                            <div><i class="fa-solid fa-envelope"></i> <strong>${order.email}</strong></div>
-                            <div><i class="fa-solid fa-phone"></i> <strong>${order.telephone || 'Non renseigné'}</strong></div>
+                            <div><i class="fa-solid fa-envelope"></i> <strong>${escapeHtml(order.email)}</strong></div>
+                            <div><i class="fa-solid fa-phone"></i> <strong>${order.telephone ? escapeHtml(order.telephone) : 'Non renseigné'}</strong></div>
                         </div>
 
                         <div class="order-items-summary">
                             <strong><i class="fa-solid fa-box-open"></i> Articles à préparer :</strong>
                             <div class="order-items-list">
-                                ${order.panier || '⚠️ Aucun article trouvé dans cette commande'}
+                                ${panierHtml}
                             </div>
                             
                             <div class="invoice-actions-group">
                                 <div style="display: flex; flex-direction: column; align-items: center; gap: 10px;">
                                     <div style="display: flex; gap: 10px; flex-wrap: wrap; justify-content: center;">
                                         <button
+                                            type="button"
                                             class="btn btn-secondary-action"
-                                            onclick="openAdminInvoice('${order.paymentIntentId}')">
+                                            data-action="admin-invoice"
+                                            data-pi="${safePi}">
                                             <i class="fa-solid fa-file-invoice"></i> Facture
                                         </button>
                                         <button
+                                            type="button"
                                             class="btn btn-secondary-action"
-                                            onclick="openClientInvoice('${order.sessionId}')"
+                                            data-action="client-invoice"
+                                            data-session="${safeSession}"
                                         >
                                             <i class="fa-solid fa-user-check"></i> Lien Client
                                         </button>
                                     </div>
 
                                     <button
+                                        type="button"
                                         class="btn btn-secondary-action"
-                                        onclick="generateLabel('${order.paymentIntentId}')"
+                                        data-action="label"
+                                        data-pi="${safePi}"
                                     >
                                         <i class="fa-solid fa-print"></i> Étiquette
                                     </button>
@@ -347,9 +370,9 @@ const currentYear = new Date().getFullYear();
                             <strong>Adresse de livraison</strong>
                             <div class="address-text">
                                 ${order.adresse && (order.adresse.line1 || order.adresse.city) ? `
-                                    ${order.adresse.line1 || ''}${order.adresse.line2 ? ', ' + order.adresse.line2 : ''}<br>
-                                    ${order.adresse.postal_code || ''} ${order.adresse.city || ''}
-                                    <br><strong>${getCountryFullName(order.adresse.country || 'FR')}</strong>
+                                    ${escapeHtml(order.adresse.line1 || '')}${order.adresse.line2 ? ', ' + escapeHtml(order.adresse.line2) : ''}<br>
+                                    ${escapeHtml(order.adresse.postal_code || '')} ${escapeHtml(order.adresse.city || '')}
+                                    <br><strong>${escapeHtml(getCountryFullName(order.adresse.country || 'FR'))}</strong>
                                 ` : (order.mode_livraison === 'mondialrelay' && order.infos_relais ? 'Livraison en point relais' : 'Adresse non renseignée')}
                             </div>
                             ${order.infos_relais ? `
@@ -357,11 +380,11 @@ const currentYear = new Date().getFullYear();
                                     <strong style="color: var(--sable-dore); font-size: 0.65rem; text-transform: uppercase; display: block; margin-bottom: 4px;">
                                         <i class="fa-solid fa-location-dot"></i> Point Relais Sélectionné
                                     </strong>
-                                    ${order.infos_relais.replace(/, ([A-Z]{2})$/, '')}
+                                    ${escapeHtml(String(order.infos_relais).replace(/, ([A-Z]{2})$/, ''))}
                                     ${(() => {
-                                        const paysCode = order.pays_relais || order.adresse?.country || order.infos_relais.match(/, ([A-Z]{2})$/)?.[1];
+                                        const paysCode = order.pays_relais || order.adresse?.country || String(order.infos_relais).match(/, ([A-Z]{2})$/)?.[1];
                                         return paysCode 
-                                            ? `<br><strong>${getCountryFullName(paysCode)}</strong>` 
+                                            ? `<br><strong>${escapeHtml(getCountryFullName(paysCode))}</strong>` 
                                             : (order.mode_livraison === 'mondialrelay' ? `<br><strong>France</strong>` : '');
                                     })()}
                                 </div>
@@ -370,8 +393,11 @@ const currentYear = new Date().getFullYear();
 
                         ${!order.archived ? `
                         <button 
+                            type="button"
                             class="btn ${order.statut_livraison === 'expedie' ? 'btn-wait' : 'btn-add'} admin-action-btn-status ${!order.archived && !canArchive && !canUnarchive ? 'first-action-btn' : ''}" 
-                            onclick="updateStatus(event, '${order.paymentIntentId}', '${order.statut_livraison}')"
+                            data-action="update-status"
+                            data-pi="${safePi}"
+                            data-status="${safeStatut}"
                         >
                             <i class="fa-solid ${order.statut_livraison === 'expedie' ? 'fa-rotate-left' : 'fa-truck-fast'}"></i>
                             ${order.statut_livraison === 'expedie' ? 'Remettre en attente' : 'Marquer comme Expédié'}
@@ -379,13 +405,13 @@ const currentYear = new Date().getFullYear();
                         ` : ''}
 
                         ${canArchive ? `
-                            <button class="btn btn-archive-secondary" onclick="archiveOrder(event, '${order.paymentIntentId}')">
+                            <button type="button" class="btn btn-archive-secondary" data-action="archive" data-pi="${safePi}">
                                 <i class="fa-solid fa-box-archive"></i> Archiver la commande
                             </button>
                         ` : ''}
 
                         ${canUnarchive ? `
-                            <button class="btn btn-archive-secondary ${!order.archived && !canArchive ? 'first-action-btn' : ''}" onclick="unarchiveOrder(event, '${order.paymentIntentId}')">
+                            <button type="button" class="btn btn-archive-secondary ${!order.archived && !canArchive ? 'first-action-btn' : ''}" data-action="unarchive" data-pi="${safePi}">
                                 <i class="fa-solid fa-arrow-up-from-bracket"></i> Désarchiver
                             </button>
                         ` : ''}
@@ -435,11 +461,13 @@ const currentYear = new Date().getFullYear();
 
     // Helper functions for opening invoice links
     function openAdminInvoice(paymentIntentId) {
-    window.open(`/success?admin_pi=${paymentIntentId}`, '_blank');
+        if (!paymentIntentId) return;
+        window.open(`/success?admin_pi=${encodeURIComponent(paymentIntentId)}`, '_blank', 'noopener,noreferrer');
     }
 
     function openClientInvoice(sessionId) {
-        window.open(`/success?session_id=${sessionId}`, '_blank');
+        if (!sessionId) return;
+        window.open(`/success?session_id=${encodeURIComponent(sessionId)}`, '_blank', 'noopener,noreferrer');
     }
 
     function setTab(tab, btn) {
@@ -461,8 +489,25 @@ const currentYear = new Date().getFullYear();
             ? 'https://www.mondialrelay.fr/envoi-de-colis/' 
             : 'https://www.laposte.fr/colissimo-en-ligne';
         
-        window.open(url, '_blank');
+        window.open(url, '_blank', 'noopener,noreferrer');
     }
+
+    document.getElementById('orders-container')?.addEventListener('click', (event) => {
+        const btn = (event.target as HTMLElement)?.closest('button[data-action]') as HTMLElement | null;
+        if (!btn) return;
+        const action = btn.dataset.action;
+        const pi = btn.dataset.pi || '';
+        const session = btn.dataset.session || '';
+        const status = btn.dataset.status || 'en_attente';
+        const syntheticEvent = { currentTarget: btn };
+
+        if (action === 'admin-invoice') openAdminInvoice(pi);
+        else if (action === 'client-invoice') openClientInvoice(session);
+        else if (action === 'label') generateLabel(pi);
+        else if (action === 'update-status') updateStatus(syntheticEvent, pi, status);
+        else if (action === 'archive') archiveOrder(syntheticEvent, pi);
+        else if (action === 'unarchive') unarchiveOrder(syntheticEvent, pi);
+    });
 
     async function updateStatus(event, piId, currentStatus) {
         const isCurrentlyShipped = currentStatus === 'expedie';

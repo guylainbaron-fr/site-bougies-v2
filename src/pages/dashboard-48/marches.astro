@@ -3,6 +3,7 @@ export const prerender = false;
 import { kv } from "../../lib/kv";
 import AdminHeader from "../../components/AdminHeader.astro";
 import '../../styles/admin.css';
+import { isSafeGoogleMapsEmbedUrl, isSafeHttpsUrl, isSafeImageUrl } from "../../lib/security";
 const currentYear = new Date().getFullYear();
 
 interface EventData {
@@ -43,17 +44,22 @@ if (Astro.request.method === "POST") {
         const action = formData.get("action");
 
         if (action === "update_market") {
+            const rawPoster = formData.get("poster_url")?.toString().trim() || "";
+            const rawMapUrl = formData.get("map_url")?.toString().trim() || "";
+            const rawMapIframe = formData.get("map_iframe")?.toString().trim() || "";
+
             const eventData: EventData = {
-                titre_annonce: formData.get("titre_annonce")?.toString() || "",
-                dates: formData.get("dates")?.toString() || "",
+                titre_annonce: formData.get("titre_annonce")?.toString().trim().slice(0, 200) || "",
+                dates: formData.get("dates")?.toString().trim().slice(0, 120) || "",
                 horaires: formData.get("horaires")?.toString().split('\n').filter(h => h.trim() !== "") || [],
-                description: formData.get("description")?.toString() || "",
-                poster_url: formData.get("poster_url")?.toString() || "",
-                map_url: formData.get("map_url")?.toString() || "",
-                map_iframe: formData.get("map_iframe")?.toString() || ""
+                description: formData.get("description")?.toString().trim().slice(0, 1500) || "",
+                poster_url: isSafeImageUrl(rawPoster) ? rawPoster : "",
+                map_url: isSafeHttpsUrl(rawMapUrl) ? rawMapUrl : mendeModel.map_url,
+                map_iframe: isSafeGoogleMapsEmbedUrl(rawMapIframe) ? rawMapIframe : mendeModel.map_iframe
             };
 
-            await kv.set('event_status', formData.get("status"));
+            const statusVal = formData.get("status")?.toString();
+            await kv.set('event_status', statusVal === 'actif' ? 'actif' : 'attente');
             await kv.set('event_data', eventData);
         }
 
@@ -74,11 +80,12 @@ if (Astro.request.method === "POST") {
             const index = parseInt(formData.get("index")?.toString() || "-1");
             let pastMarkets: any[] = await kv.get('past_markets') || [];
             if (index >= 0 && index < pastMarkets.length) {
+                const rawEditPoster = formData.get("edit_poster")?.toString().trim() || "";
                 pastMarkets[index] = {
-                    titre_annonce: formData.get("edit_titre")?.toString() || "",
-                    dates: formData.get("edit_dates")?.toString() || "",
-                    description: formData.get("edit_desc")?.toString() || "",
-                    poster_url: formData.get("edit_poster")?.toString() || "",
+                    titre_annonce: formData.get("edit_titre")?.toString().trim().slice(0, 200) || "",
+                    dates: formData.get("edit_dates")?.toString().trim().slice(0, 120) || "",
+                    description: formData.get("edit_desc")?.toString().trim().slice(0, 1500) || "",
+                    poster_url: isSafeImageUrl(rawEditPoster) ? rawEditPoster : "",
                 };
                 await kv.set('past_markets', pastMarkets);
             }
@@ -293,10 +300,6 @@ const pastMarkets: any[] = await kv.get('past_markets') || [];
         </div>
     </div>
 
-<script is:inline define:vars={{ eventStatus, pastMarkets }}>
-    window.eventStatus = eventStatus;
-    window.pastMarkets = pastMarkets;
-</script>
 <script>
     declare global {
         interface Window {

@@ -664,8 +664,9 @@ return (
         
         {/* IP : VIOLETTE POUR ROBOT | DOREE POUR HUMAIN */}
         <a 
-            href={`https://ipinfo.io/${log.ip}`} 
+            href={`https://ipinfo.io/${encodeURIComponent(log.ip || '')}`} 
             target="_blank" 
+            rel="noopener noreferrer"
             style={`font-size:0.7rem; font-weight:800; text-decoration: none; 
                 color: ${!['iOS', 'Android', 'PC', 'Ordinateur'].includes(log.device) ? '#9b59b6' : 'inherit'}; 
                 border-bottom: 1px dashed ${!['iOS', 'Android', 'PC', 'Ordinateur'].includes(log.device) ? '#9b59b6' : 'var(--sable)'};`}

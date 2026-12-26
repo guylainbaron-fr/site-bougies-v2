@@ -7,6 +7,7 @@ const pageId = "evenements";
 import VideoItem from '../components/VideoItem.astro'; 
 import { Image } from 'astro:assets';
 import { kv } from "../lib/kv";
+import { isSafeGoogleMapsEmbedUrl, isSafeHttpsUrl, isSafeImageUrl, safeJsonLd } from "../lib/security";
 
 // Récupération dynamique de l'URL du site depuis le .env
 const siteUrl = import.meta.env.SITE || "https://jf-aniuta.fr";
@@ -42,10 +43,17 @@ const eventStatus = await kv.get<string>('event_status') || 'attente';
 const savedData = await kv.get<EventData>('event_data');
 
 // On fusionne les données : on utilise les données sauvegardées si elles existent, sinon le modèle de secours.
-const eventData = (savedData && savedData.titre_annonce) ? {
-    ...mendeFallback, // On prend d'abord le fallback pour s'assurer que tous les champs existent
-    ...savedData      // Puis on écrase avec les données sauvegardées (y compris le tableau d'horaires)
+const mergedEventData = (savedData && savedData.titre_annonce) ? {
+    ...mendeFallback,
+    ...savedData
 } : mendeFallback;
+
+const eventData: EventData = {
+    ...mergedEventData,
+    poster_url: isSafeImageUrl(mergedEventData.poster_url) ? mergedEventData.poster_url : '',
+    map_url: isSafeHttpsUrl(mergedEventData.map_url) ? mergedEventData.map_url : mendeFallback.map_url,
+    map_iframe: isSafeGoogleMapsEmbedUrl(mergedEventData.map_iframe) ? mergedEventData.map_iframe : mendeFallback.map_iframe,
+};
 
 const pastMarkets = await kv.get<EventData[]>('past_markets') || [];
 
@@ -65,7 +73,7 @@ const galleryFiles = import.meta.glob('../assets/images/marches/photo_0*.webp', 
 const galleryImages = Object.values(galleryFiles).map((img: any) => img.default);
 
 // Schéma JSON-LD dynamique pour la page evenements
-const schemaData = JSON.stringify({
+const schemaData = safeJsonLd({
   "@context": "https://schema.org",
   "@graph": [
     {

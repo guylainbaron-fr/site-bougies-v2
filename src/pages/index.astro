@@ -74,7 +74,7 @@ const schemaData = JSON.stringify({
     description="Artisanat du bois et de la bougie. Sculptures sur bois local, bougies champignons, tableaux, cèpes séchés et accessoires à Chasseradès."
     pageId={pageId}
 >
-<script type="application/ld+json" slot="head" set:html={schemaData} />
+<script type="application/ld+json" slot="head" set:html={schemaData.replace(/</g, '\\u003c')} />
 
     <section id="hero">
         <Image 

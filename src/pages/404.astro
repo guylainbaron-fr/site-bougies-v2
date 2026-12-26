@@ -46,7 +46,7 @@ const schemaData = JSON.stringify({
     <link rel="manifest" href="/manifest.json">
     <meta name="theme-color" content="#fdfaf7">
 
-    <script type="application/ld+json" set:html={schemaData}></script>
+    <script type="application/ld+json" set:html={schemaData.replace(/</g, '\\u003c')}></script>
 
     <style>
 /* Poppins Regular - 400 */
@@ -236,11 +236,11 @@ const schemaData = JSON.stringify({
 
 <footer>
     <div class="social-links">
-        <a href="https://www.facebook.com/profile.php?id=61550190415219&locale=fr_FR" target="_blank" aria-label="Facebook"><i class="fab fa-facebook-f"></i></a>
-        <a href="https://www.instagram.com/jean_francois_aniuta/" target="_blank" aria-label="Instagram"><i class="fab fa-instagram"></i></a>
+        <a href="https://www.facebook.com/profile.php?id=61550190415219&locale=fr_FR" target="_blank" rel="noopener noreferrer" aria-label="Facebook"><i class="fab fa-facebook-f"></i></a>
+        <a href="https://www.instagram.com/jean_francois_aniuta/" target="_blank" rel="noopener noreferrer" aria-label="Instagram"><i class="fab fa-instagram"></i></a>
         <PhoneProtect isWhatsApp={true} onlyLink={true} class="whatsapp-link" ariaLabel="Contacter l'atelier via WhatsApp"><i class="fab fa-whatsapp"></i></PhoneProtect>
-        <a href="https://www.tiktok.com/@jeanfrancoisbaron2" target="_blank" aria-label="TikTok"><i class="fab fa-tiktok"></i></a>
-        <a href="https://maps.app.goo.gl/TY3NhqRHVrUwbWwp6" target="_blank" aria-label="Voir l'atelier sur Google Maps"><i class="fab fa-google-plus-g"></i></a>
+        <a href="https://www.tiktok.com/@jeanfrancoisbaron2" target="_blank" rel="noopener noreferrer" aria-label="TikTok"><i class="fab fa-tiktok"></i></a>
+        <a href="https://maps.app.goo.gl/TY3NhqRHVrUwbWwp6" target="_blank" rel="noopener noreferrer" aria-label="Voir l'atelier sur Google Maps"><i class="fab fa-google-plus-g"></i></a>
     </div>
     <span class="copyright">
         © <span>{currentYear}</span> Jean-François & Aniuta. Gravé dans la cire, protégé par l'hiver.

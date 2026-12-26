@@ -1,5 +1,8 @@
-import { kv } from '@vercel/kv';
+import { kv } from '../../lib/kv';
 import type { APIRoute } from 'astro';
+import { acquireKvLock, checkRateLimit, getClientIp } from '../../lib/security';
+
+export const prerender = false;
 
 // Helper to sanitize and limit string length
 function sanitizeString(input: string | undefined | null, maxLength: number = 255): string {
@@ -30,7 +33,7 @@ function sanitizeString(input: string | undefined | null, maxLength: number = 25
     return sanitized;
 }
 
-export const POST: APIRoute = async ({ request }) => {
+export const POST: APIRoute = async ({ request, clientAddress }) => {
     try {
         // 0. PROTECTION CONTRE LES PAYLOADS TROP LOURDS
         const contentType = request.headers.get("content-type");
@@ -53,8 +56,7 @@ export const POST: APIRoute = async ({ request }) => {
         const ua = sanitizeString(data.ua || request.headers.get('user-agent'), 500);
 
         // 1. RÉCUPÉRATION IP, PAYS ET REFERRER
-        const rawIp = request.headers.get('x-real-ip') || request.headers.get('x-forwarded-for') || "Anonyme";
-        const ip = sanitizeString(rawIp.split(',')[0].trim(), 45);
+        const ip = sanitizeString(getClientIp(request, clientAddress), 45);
 
         // --- LE FILTRE RADICAL ANTI-AMAZON (Version Blindée) ---
         const amazonRanges = ['13.', '18.', '3.', '34.', '35.', '44.', '50.', '52.', '54.', '100.', '204.'];
@@ -69,12 +71,10 @@ export const POST: APIRoute = async ({ request }) => {
 
         // --- PROTECTION GLOBALE (KV QUOTA) ---
         // Empêche de saturer le KV si une attaque massive survient (max 1000 logs/heure au total)
-        const globalLimit = await kv.get('global_log_rate_limit');
-        if (globalLimit && Number(globalLimit) > 1000) {
+        const { allowed: globalAllowed } = await checkRateLimit('global_log_rate_limit', 1000, 3600);
+        if (!globalAllowed) {
             return new Response(null, { status: 429 });
         }
-        await kv.incr('global_log_rate_limit');
-        await kv.expire('global_log_rate_limit', 3600); // Reset toutes les heures
 
         // --- MODE FANTÔME (BUREAU) ---
         const GHOST_IP = import.meta.env.GHOST_MODE_IP; // Utilisation de la variable d'environnement définie sur Vercel
@@ -85,13 +85,11 @@ export const POST: APIRoute = async ({ request }) => {
         // --- PROTECTION CONTRE LE SPAM (Rate Limit) ---
         // On limite à 1 log par minute par IP pour éviter le flood (sauf pour le mode fantôme)
         const rateLimitKey = `rate_limit_log:${ip}`; // IP is already sanitized
-        const isRateLimited = await kv.get(rateLimitKey);
+        const acquired = await acquireKvLock(rateLimitKey, "1", 60);
         
-        if (isRateLimited) {
+        if (!acquired) {
             return new Response(JSON.stringify({ success: false, message: "Too many requests" }), { status: 429 });
         }
-        // Expire après 60 secondes
-        await kv.set(rateLimitKey, "1", { ex: 60 });
 
         const referrer = sanitizeString(request.headers.get('referer')); 
 

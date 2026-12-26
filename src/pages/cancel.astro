@@ -109,7 +109,7 @@ const schemaData = JSON.stringify({
 ---
 
 <MainLayout title="Paiement Annulé - Jean-François & Aniuta" pageId={pageId}>
-  <script type="application/ld+json" slot="head" set:html={schemaData}></script>
+  <script type="application/ld+json" slot="head" set:html={schemaData.replace(/</g, '\\u003c')}></script>
 
     <section id="panier-cancel-page" style="background-color: var(--fond-ecume); padding: 80px 0;">
         <div class="container">

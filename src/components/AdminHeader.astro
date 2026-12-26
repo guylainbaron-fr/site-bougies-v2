@@ -33,13 +33,13 @@ const { currentPage, title } = Astro.props;
 
         <div class="header-actions">
             <div class="social-mini-nav">
-                <a href="https://www.instagram.com/jean_francois_aniuta/" target="_blank" title="Instagram" class="social-icon insta"><i class="fa-brands fa-instagram"></i></a>
-                <a href="https://whatsapp.com/channel/0029VbBimwMHQbS9rBEXXu0T" target="_blank" title="WhatsApp" class="social-icon wa"><i class="fa-brands fa-whatsapp"></i></a>
-                <a href="https://www.tiktok.com/@jeanfrancoisbaron2" target="_blank" title="TikTok" class="social-icon tt"><i class="fa-brands fa-tiktok"></i></a>
-                <a href="https://app.brevo.com/" target="_blank" title="Newsletter (Brevo)" class="social-icon brevo"><i class="fa-solid fa-paper-plane"></i></a>
-                <a href="https://www.laposte.net/accueil" target="_blank" title="Email (La Poste)" class="social-icon mail"><i class="fa-solid fa-envelope"></i></a>
+                <a href="https://www.instagram.com/jean_francois_aniuta/" target="_blank" rel="noopener noreferrer" title="Instagram" class="social-icon insta"><i class="fa-brands fa-instagram"></i></a>
+                <a href="https://whatsapp.com/channel/0029VbBimwMHQbS9rBEXXu0T" target="_blank" rel="noopener noreferrer" title="WhatsApp" class="social-icon wa"><i class="fa-brands fa-whatsapp"></i></a>
+                <a href="https://www.tiktok.com/@jeanfrancoisbaron2" target="_blank" rel="noopener noreferrer" title="TikTok" class="social-icon tt"><i class="fa-brands fa-tiktok"></i></a>
+                <a href="https://app.brevo.com/" target="_blank" rel="noopener noreferrer" title="Newsletter (Brevo)" class="social-icon brevo"><i class="fa-solid fa-paper-plane"></i></a>
+                <a href="https://www.laposte.net/accueil" target="_blank" rel="noopener noreferrer" title="Email (La Poste)" class="social-icon mail"><i class="fa-solid fa-envelope"></i></a>
             </div>
-            <a href="/" target="_blank" class="btn-admin-tool" style="background:var(--brun-coco); color:white; border:none; display: flex; align-items: center; justify-content: center; text-decoration: none;" title="Voir le site public"><i class="fa-solid fa-eye"></i></a>
+            <a href="/" target="_blank" rel="noopener noreferrer" class="btn-admin-tool" style="background:var(--brun-coco); color:white; border:none; display: flex; align-items: center; justify-content: center; text-decoration: none;" title="Voir le site public"><i class="fa-solid fa-eye"></i></a>
             <button onclick="logout()" class="btn-admin-tool" style="color:var(--rouge)" title="Déconnexion"><i class="fa-solid fa-right-from-bracket"></i></button>
             <slot />
         </div>

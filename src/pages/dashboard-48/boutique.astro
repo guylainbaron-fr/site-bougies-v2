@@ -253,10 +253,10 @@ const activePage = Astro.url.searchParams.get('page') || '1';
             <div class="ordre-container">
               <span>{(p.ordre && p.ordre > 0) ? p.ordre : 1}</span>
               <div class="ordre-actions">
-                <button class="btn-ordre" onclick={`moveOrder(event, '${p.id}', -1)`} title="Monter">
+                <button type="button" class="btn-ordre" data-admin-action="move-up" data-id={p.id} title="Monter">
                   <i class="fa-solid fa-chevron-up"></i>
                 </button>
-                <button class="btn-ordre" onclick={`moveOrder(event, '${p.id}', 1)`} title="Descendre">
+                <button type="button" class="btn-ordre" data-admin-action="move-down" data-id={p.id} title="Descendre">
                   <i class="fa-solid fa-chevron-down"></i>
                 </button>
               </div>
@@ -291,10 +291,10 @@ const activePage = Astro.url.searchParams.get('page') || '1';
                     </td>
                     <td>{p.poids}</td>
                     <td class="action-cell">
-                      <button class="btn btn-edit" onclick={`openModal(${JSON.stringify(p)})`}>
+                      <button type="button" class="btn btn-edit" data-admin-action="edit" data-id={p.id}>
                         <i class="fa-solid fa-pen"></i>
                       </button>
-                      <button class="btn btn-delete" onclick={`remove('${p.id}')`}>
+                      <button type="button" class="btn btn-delete" data-admin-action="delete" data-id={p.id}>
                         <i class="fa-solid fa-trash"></i>
                       </button>
                     </td>
@@ -561,7 +561,23 @@ const activePage = Astro.url.searchParams.get('page') || '1';
         const prevBtn = document.createElement('button');
         prevBtn.disabled = currentPage === 1;
         prevBtn.innerHTML = '<i class="fa-solid fa-chevron-left"></i>';
-        prevBtn.onclick = () => { if (currentPage > 1) { currentPage--; updatePagination(); } };
+        prevBtn.onclick = () => { if (currentPage > 1) { currentPage--;     document.querySelector('tbody')?.addEventListener('click', (event) => {
+        const btn = (event.target as HTMLElement)?.closest('button[data-admin-action]') as HTMLElement | null;
+        if (!btn) return;
+        const action = btn.dataset.adminAction;
+        const id = btn.dataset.id || '';
+        const fakeEvent = { currentTarget: btn };
+
+        if (action === 'move-up') (window as any).moveOrder(fakeEvent, id, -1);
+        else if (action === 'move-down') (window as any).moveOrder(fakeEvent, id, 1);
+        else if (action === 'edit') {
+            const found = ((window as any).allProduitsData || []).find((p: any) => p.id === id);
+            if (found) (window as any).openModal(found);
+        } else if (action === 'delete') {
+            (window as any).remove(id);
+        }
+    });
+updatePagination(); } };
         nav.appendChild(prevBtn);
 
         // Boutons numériques
@@ -571,7 +587,23 @@ const activePage = Astro.url.searchParams.get('page') || '1';
             btn.innerText = i.toString();
             btn.onclick = () => {
                 currentPage = i;
-                updatePagination();
+                    document.querySelector('tbody')?.addEventListener('click', (event) => {
+        const btn = (event.target as HTMLElement)?.closest('button[data-admin-action]') as HTMLElement | null;
+        if (!btn) return;
+        const action = btn.dataset.adminAction;
+        const id = btn.dataset.id || '';
+        const fakeEvent = { currentTarget: btn };
+
+        if (action === 'move-up') (window as any).moveOrder(fakeEvent, id, -1);
+        else if (action === 'move-down') (window as any).moveOrder(fakeEvent, id, 1);
+        else if (action === 'edit') {
+            const found = ((window as any).allProduitsData || []).find((p: any) => p.id === id);
+            if (found) (window as any).openModal(found);
+        } else if (action === 'delete') {
+            (window as any).remove(id);
+        }
+    });
+updatePagination();
             };
             nav.appendChild(btn);
         }
@@ -580,7 +612,23 @@ const activePage = Astro.url.searchParams.get('page') || '1';
         const nextBtn = document.createElement('button');
         nextBtn.disabled = currentPage === totalPages;
         nextBtn.innerHTML = '<i class="fa-solid fa-chevron-right"></i>';
-        nextBtn.onclick = () => { if (currentPage < totalPages) { currentPage++; updatePagination(); } };
+        nextBtn.onclick = () => { if (currentPage < totalPages) { currentPage++;     document.querySelector('tbody')?.addEventListener('click', (event) => {
+        const btn = (event.target as HTMLElement)?.closest('button[data-admin-action]') as HTMLElement | null;
+        if (!btn) return;
+        const action = btn.dataset.adminAction;
+        const id = btn.dataset.id || '';
+        const fakeEvent = { currentTarget: btn };
+
+        if (action === 'move-up') (window as any).moveOrder(fakeEvent, id, -1);
+        else if (action === 'move-down') (window as any).moveOrder(fakeEvent, id, 1);
+        else if (action === 'edit') {
+            const found = ((window as any).allProduitsData || []).find((p: any) => p.id === id);
+            if (found) (window as any).openModal(found);
+        } else if (action === 'delete') {
+            (window as any).remove(id);
+        }
+    });
+updatePagination(); } };
         nav.appendChild(nextBtn);
 
         container.appendChild(nav);
@@ -603,7 +651,23 @@ const activePage = Astro.url.searchParams.get('page') || '1';
         url.searchParams.delete('page');
         window.history.replaceState({}, '', url.pathname + url.search);
 
-        updatePagination();
+            document.querySelector('tbody')?.addEventListener('click', (event) => {
+        const btn = (event.target as HTMLElement)?.closest('button[data-admin-action]') as HTMLElement | null;
+        if (!btn) return;
+        const action = btn.dataset.adminAction;
+        const id = btn.dataset.id || '';
+        const fakeEvent = { currentTarget: btn };
+
+        if (action === 'move-up') (window as any).moveOrder(fakeEvent, id, -1);
+        else if (action === 'move-down') (window as any).moveOrder(fakeEvent, id, 1);
+        else if (action === 'edit') {
+            const found = ((window as any).allProduitsData || []).find((p: any) => p.id === id);
+            if (found) (window as any).openModal(found);
+        } else if (action === 'delete') {
+            (window as any).remove(id);
+        }
+    });
+updatePagination();
     };
 
     (window as any).handleUniqueChange = () => {
@@ -812,6 +876,22 @@ const activePage = Astro.url.searchParams.get('page') || '1';
             document.body.style.cursor = 'default';
         }
     };
+    document.querySelector('tbody')?.addEventListener('click', (event) => {
+        const btn = (event.target as HTMLElement)?.closest('button[data-admin-action]') as HTMLElement | null;
+        if (!btn) return;
+        const action = btn.dataset.adminAction;
+        const id = btn.dataset.id || '';
+        const fakeEvent = { currentTarget: btn };
+
+        if (action === 'move-up') (window as any).moveOrder(fakeEvent, id, -1);
+        else if (action === 'move-down') (window as any).moveOrder(fakeEvent, id, 1);
+        else if (action === 'edit') {
+            const found = ((window as any).allProduitsData || []).find((p: any) => p.id === id);
+            if (found) (window as any).openModal(found);
+        } else if (action === 'delete') {
+            (window as any).remove(id);
+        }
+    });
 updatePagination();
 </script>
 </body>

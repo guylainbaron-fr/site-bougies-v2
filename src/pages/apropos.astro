@@ -73,7 +73,7 @@ const schemaData = JSON.stringify({
     description="Découvrez l'histoire de Jean-François et Aniuta, sculpteurs sur bois et créateurs de bougies champignons en cire 100% naturelle à Chasseradès, Lozère."
     pageId={pageId}
 >
-<script type="application/ld+json" slot="head" set:html={schemaData}></script>
+<script type="application/ld+json" slot="head" set:html={schemaData.replace(/</g, '\\u003c')}></script>
 
     <section id="apropos">
         <div class="container">

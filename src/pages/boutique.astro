@@ -122,7 +122,7 @@ const schemaData = JSON.stringify({
 ---
 
 <MainLayout title={pageTitle} description={pageDescription} pageId={pageId} canonical={canonicalPath}>
-  <script type="application/ld+json" slot="head" set:html={schemaData}></script>
+  <script type="application/ld+json" slot="head" set:html={schemaData.replace(/</g, '\\u003c')}></script>
     <style>
     /* --- BADGES DE STATUT POUR PIÈCES UNIQUES --- */
     .status-badge-container {
@@ -407,8 +407,11 @@ const schemaData = JSON.stringify({
 
                             <img src={produit.image} alt={produit.nom} class="produit-img" id={`main-img-${produit.id}`} loading="lazy" />
                             <button 
+                                type="button"
                                 class="btn-share" 
-                                onclick={`event.stopPropagation(); shareProduct('${produit.id}', ${JSON.stringify(produit.nom)}, '${produit.categorie}')`}
+                                data-share-id={produit.id}
+                                data-share-nom={produit.nom}
+                                data-share-cat={produit.categorie}
                                 title="Partager ce produit"
                             >
                                 <img src="/images/share-icon.svg" alt="Partager" />
@@ -417,19 +420,21 @@ const schemaData = JSON.stringify({
                         
                         {/* Le div .thumbnails-gallery s'affiche TOUJOURS pour réserver l'espace */}
                         <div class="thumbnails-gallery">
-    { (produit.image2 || produit.image3) && (
+    { (produit.image2 || produit.image3 || produit.image4) && (
         <>
             <img 
                 src={produit.image} 
                 class="thumb-img active" 
-                onclick={`event.stopPropagation(); changeMainImage('${produit.id}', '${produit.image}', this)`} 
+                data-thumb-product={produit.id}
+                data-thumb-src={produit.image}
                 alt="Miniature 1" 
             />
             {produit.image2 && (
                 <img 
                     src={produit.image2} 
                     class="thumb-img" 
-                    onclick={`event.stopPropagation(); changeMainImage('${produit.id}', '${produit.image2}', this)`} 
+                    data-thumb-product={produit.id}
+                    data-thumb-src={produit.image2}
                     alt="Miniature 2" 
                 />
             )}
@@ -437,7 +442,8 @@ const schemaData = JSON.stringify({
                 <img 
                     src={produit.image3} 
                     class="thumb-img" 
-                    onclick={`event.stopPropagation(); changeMainImage('${produit.id}', '${produit.image3}', this)`} 
+                    data-thumb-product={produit.id}
+                    data-thumb-src={produit.image3}
                     alt="Miniature 3" 
                 />
             )}
@@ -445,7 +451,8 @@ const schemaData = JSON.stringify({
                 <img 
                     src={produit.image4} 
                     class="thumb-img" 
-                    onclick={`event.stopPropagation(); changeMainImage('${produit.id}', '${produit.image4}', this)`} 
+                    data-thumb-product={produit.id}
+                    data-thumb-src={produit.image4}
                     alt="Miniature 4" 
                 />
             )}
@@ -539,7 +546,10 @@ const schemaData = JSON.stringify({
     if (!container) return;
     const toast = document.createElement('div');
     toast.className = 'toast-message';
-    toast.innerHTML = `<span>${isError ? '✕' : '✓'}</span> ${message}`;
+    const iconSpan = document.createElement('span');
+    iconSpan.textContent = isError ? '✕' : '✓';
+    toast.appendChild(iconSpan);
+    toast.appendChild(document.createTextNode(' ' + String(message ?? '')));
     if (isError) toast.style.borderLeft = "4px solid #e74c3c";
     container.appendChild(toast);
 
@@ -640,6 +650,25 @@ const schemaData = JSON.stringify({
     if (lightbox) lightbox.addEventListener('click', closeLightbox);
     document.getElementById('lightbox-prev')?.addEventListener('click', showPrevImage);
     document.getElementById('lightbox-next')?.addEventListener('click', showNextImage);
+
+    document.querySelectorAll('.btn-share[data-share-id]').forEach(btn => {
+        btn.onclick = (e) => {
+            e.stopPropagation();
+            const id = btn.getAttribute('data-share-id') || '';
+            const nom = btn.getAttribute('data-share-nom') || '';
+            const cat = btn.getAttribute('data-share-cat') || '';
+            window.shareProduct(id, nom, cat);
+        };
+    });
+
+    document.querySelectorAll('.thumb-img[data-thumb-product]').forEach(thumb => {
+        thumb.onclick = (e) => {
+            e.stopPropagation();
+            const id = thumb.getAttribute('data-thumb-product') || '';
+            const src = thumb.getAttribute('data-thumb-src') || '';
+            window.changeMainImage(id, src, thumb);
+        };
+    });
 
     // On attache l'événement de clic pour la lightbox à toutes les images principales
     // C'est plus robuste que de le mettre en inline, surtout avec le filtrage.

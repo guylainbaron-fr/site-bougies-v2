@@ -1,28 +1,33 @@
 import type { APIRoute } from 'astro';
 import Stripe from 'stripe';
 import { kv } from '../../lib/kv';
-import { Produit } from './gestion-produits'; // Importe l'interface Produit
+import type { Produit } from '../../lib/produits-admin';
+import {
+    checkRateLimit,
+    getClientIp,
+    isSameOrigin,
+    resolveSafeSiteUrl,
+    withCatalogLock,
+} from '../../lib/security';
 
 export const prerender = false;
 
-// Initialise Stripe avec votre clé secrète
-const stripe = new Stripe(import.meta.env.STRIPE_SECRET_KEY); // Retiré apiVersion pour utiliser la version par défaut de la librairie
+const stripe = new Stripe(import.meta.env.STRIPE_SECRET_KEY);
 
-/** Source unique de vérité pour tous les pays de livraison autorisés */
+const NO_STORE = {
+    'Content-Type': 'application/json; charset=utf-8',
+    'Cache-Control': 'no-store',
+};
+
 const PAYS_AUTORISES_STRIPE: Stripe.Checkout.SessionCreateParams.ShippingAddressCollection.AllowedCountry[] = [
-    // Pays principaux
     'FR', 'BE', 'LU', 'CH', 'DE', 'NL', 'ES', 'IT', 'PT', 'GB', 'US', 'CA',
-    // Extension pour couvrir "Autre pays"
-    'AU', 'AT', 'DK', 'FI', 'GR', 'IE', 'NO', 'SE', // Europe + Australie
-    'JP', 'NZ', 'SG' // Asie-Pacifique
+    'AU', 'AT', 'DK', 'FI', 'GR', 'IE', 'NO', 'SE', 'JP', 'NZ', 'SG',
 ];
 
-/**
- * Copie de la fonction de calcul des frais de port côté serveur pour la sécurité.
- * Le serveur ne doit JAMAIS faire confiance aux frais de port envoyés par le client.
- */
+const PAYS_MONDIAL_RELAY = new Set(['FR', 'BE', 'LU', 'NL', 'ES', 'PT', 'IT']);
+
 function calculFraisPortServeur(weight: number, method: string = 'colissimo', country: string = 'FR'): number {
-    const totalWeight = weight > 0 ? weight + 300 : 0; // Harmonisé à 300g comme sur le client
+    const totalWeight = weight > 0 ? weight + 300 : 0;
     if (totalWeight <= 0) return 0;
 
     if (method === 'mondialrelay') {
@@ -38,7 +43,6 @@ function calculFraisPortServeur(weight: number, method: string = 'colissimo', co
         return -1;
     }
 
-    // Tarifs Colissimo par zones (miroir de la version client)
     const zoneUE = ['BE', 'LU', 'DE', 'NL', 'IT', 'ES', 'PT', 'CH', 'AT', 'IE', 'SE', 'DK', 'FI', 'GR', 'NO'];
     const zoneEuropeEst = ['GB'];
     const zoneAmeriques = ['US', 'CA'];
@@ -57,224 +61,268 @@ function calculFraisPortServeur(weight: number, method: string = 'colissimo', co
     return -1;
 }
 
-function parseWeight(weightInput: any): number {
-    if (typeof weightInput === 'number') return weightInput;
+function parseWeight(weightInput: unknown): number {
+    if (typeof weightInput === 'number') return Number.isFinite(weightInput) && weightInput >= 0 ? weightInput : 0;
     if (!weightInput) return 0;
-    const cleaned = weightInput.toString().replace(/[^\d.]/g, '');
-    return parseFloat(cleaned) || 0;
+    const cleaned = String(weightInput).replace(/[^\d.]/g, '');
+    const parsed = parseFloat(cleaned);
+    return Number.isFinite(parsed) && parsed >= 0 ? parsed : 0;
 }
 
-export const POST: APIRoute = async ({ request }) => {
+function cleanMeta(input: unknown, maxLen: number): string {
+    if (typeof input !== 'string') return '';
+    return input.replace(/[\x00-\x1F\x7F<>]/g, '').trim().slice(0, maxLen);
+}
+
+export const POST: APIRoute = async ({ request, clientAddress }) => {
+    const reqUrl = new URL(request.url);
+    if (!isSameOrigin(request, reqUrl)) {
+        return new Response(JSON.stringify({ error: "Origine non autorisée." }), { status: 403, headers: NO_STORE });
+    }
+
+    const ip = getClientIp(request, clientAddress);
+    const { allowed } = await checkRateLimit(`rate_limit_checkout:${ip}`, 10, 60);
+    if (!allowed) {
+        return new Response(JSON.stringify({ error: "Trop de tentatives. Patientez un instant." }), { status: 429, headers: NO_STORE });
+    }
+
+    let lockedIdsForRollback: string[] = [];
+
     try {
-        // On ne récupère plus shippingFee du client
-        const { cartItems, shippingMethod, relayData, colissimoCountry } = await request.json();
-        
-        let siteUrl = import.meta.env.SITE;
+        const body = await request.json().catch(() => null);
+        if (!body || typeof body !== 'object') {
+            return new Response(JSON.stringify({ error: "Requête invalide." }), { status: 400, headers: NO_STORE });
+        }
 
+        const { cartItems, shippingMethod, relayData, colissimoCountry } = body;
+
+        const siteUrl = resolveSafeSiteUrl(import.meta.env.DEV);
         if (!siteUrl) {
-            // Fallback pour le développement local si SITE n'est pas explicitement défini
-            if (import.meta.env.DEV) {
-                siteUrl = 'http://localhost:4321'; // URL par défaut du serveur de développement Astro
-                console.warn("Avertissement: La variable d'environnement SITE n'est pas définie. Utilisation de 'http://localhost:4321' pour le développement local.");
-            } else {
-                console.error("Erreur: La variable d'environnement SITE n'est pas définie dans astro.config.mjs ou .env");
-                return new Response(JSON.stringify({ error: "Configuration du site manquante (SITE URL)." }), { status: 500 });
-            }
-        }
-        siteUrl = siteUrl.replace(/\/$/, ''); // S'assure qu'il n'y a pas de slash final
-
-        if (!siteUrl) {
-            console.error("Erreur: La variable d'environnement SITE n'est pas définie dans astro.config.mjs ou .env");
-            return new Response(JSON.stringify({ error: "Configuration du site manquante (SITE URL)." }), { status: 500 });
+            return new Response(JSON.stringify({ error: "Configuration du site invalide." }), { status: 500, headers: NO_STORE });
         }
 
-        if (!cartItems || !Array.isArray(cartItems) || cartItems.length === 0) {
-            return new Response(JSON.stringify({ error: "Le panier est vide ou invalide." }), { status: 400 });
+        if (!Array.isArray(cartItems) || cartItems.length === 0 || cartItems.length > 50) {
+            return new Response(JSON.stringify({ error: "Le panier est vide ou invalide." }), { status: 400, headers: NO_STORE });
         }
 
-        // Récupère tous les produits de KV pour valider les prix et les détails côté serveur
-        const storedProductsData = await kv.get("boutique:produits");
-        const storedProducts: Produit[] = Array.isArray(storedProductsData) ? storedProductsData : [];
-        const productMap = new Map<string, Produit>();
-        storedProducts.forEach(p => productMap.set(p.id, p));
+        const method = shippingMethod === 'mondialrelay' ? 'mondialrelay' : 'colissimo';
+        const rawCountry = method === 'mondialrelay' ? relayData?.country : colissimoCountry;
+        const shippingCountry = (typeof rawCountry === 'string' ? rawCountry : 'FR').trim().toUpperCase();
 
-        let totalWeight = 0;
-        const line_items: any[] = []; // Utilisation de any pour contourner les erreurs de types liées aux versions de la lib Stripe
-        const uniqueItemsToLock: string[] = []; // Pour suivre les pièces uniques à "verrouiller"
+        if (!PAYS_AUTORISES_STRIPE.includes(shippingCountry as any)) {
+            return new Response(JSON.stringify({ error: "Pays de livraison non desservi." }), { status: 400, headers: NO_STORE });
+        }
+        if (method === 'mondialrelay' && !PAYS_MONDIAL_RELAY.has(shippingCountry)) {
+            return new Response(JSON.stringify({ error: "Mondial Relay indisponible pour ce pays." }), { status: 400, headers: NO_STORE });
+        }
 
-        for (const item of cartItems) {
-            const productId = item.id;
-            const quantity = Math.max(1, Math.floor(Number(item.quantite))); // Correction : utiliser 'quantite' envoyé par le panier
+        const relayId = cleanMeta(relayData?.id, 30);
+        const relayName = cleanMeta(relayData?.name, 120);
+        const relayAddress = cleanMeta(relayData?.address, 220);
+        const infosRelais = method === 'mondialrelay' && relayId && relayName && relayAddress
+            ? `${relayName} (${relayId}) - ${relayAddress}`.slice(0, 450)
+            : '';
 
-            if (!productId || quantity <= 0) {
-                continue; // Ignore les articles de panier invalides
-            }
+        if (method === 'mondialrelay' && !infosRelais) {
+            return new Response(JSON.stringify({ error: "Aucun point relais valide sélectionné." }), { status: 400, headers: NO_STORE });
+        }
 
-            const product = productMap.get(productId);
+        // Validation stricte + réservation atomique sous verrou KV
+        const prepResult = await withCatalogLock(async () => {
+            const storedProductsData = await kv.get("boutique:produits");
+            const storedProducts: Produit[] = Array.isArray(storedProductsData) ? storedProductsData : [];
+            const productMap = new Map<string, Produit>();
+            storedProducts.forEach(p => {
+                if (p && p.id) productMap.set(p.id, p);
+            });
 
-            // SÉCURITÉ : Bloque les articles exclusifs à l'atelier
-            if (product?.enMagasinUniquement) {
-                return new Response(JSON.stringify({ error: `L'article "${item.nom}" est disponible uniquement à l'atelier.` }), { status: 400 });
-            }
-
-            // SÉCURITÉ : Bloque si la quantité d'une pièce unique est > 1
-            if (product?.isUnique) {
-                if (quantity > 1) {
-                    return new Response(JSON.stringify({ error: `L'article "${item.nom}" est une pièce unique et ne peut être commandé qu'en un seul exemplaire.` }), { status: 400 });
+            // Fusionne d'éventuelles lignes dupliquées par ID produit pour vérifier le stock cumulé
+            const requestedQtyById = new Map<string, number>();
+            for (const item of cartItems) {
+                const productId = typeof item?.id === 'string' ? item.id.trim() : '';
+                const rawQty = Number(item?.quantite);
+                if (!productId || !Number.isInteger(rawQty) || rawQty < 1 || rawQty > 50) {
+                    return { error: "Un article ou une quantité du panier est invalide.", status: 400 as const };
                 }
-                // SÉCURITÉ RACE CONDITION : On vérifie si le stock est bien à 1 avant de le réserver
-                if (product.stock <= 0) {
-                    return new Response(JSON.stringify({ error: `Désolé, l'article "${item.nom}" vient d'être vendu.` }), { status: 400 });
+                requestedQtyById.set(productId, (requestedQtyById.get(productId) || 0) + rawQty);
+            }
+
+            let totalWeight = 0;
+            const line_items: Stripe.Checkout.SessionCreateParams.LineItem[] = [];
+            const uniqueItemsToLock: string[] = [];
+            const summaryParts: string[] = [];
+
+            for (const [productId, quantity] of requestedQtyById.entries()) {
+                const product = productMap.get(productId);
+                if (!product) {
+                    return { error: "Un produit du panier n'existe plus.", status: 400 as const };
                 }
-                // On marque cet article comme devant être verrouillé
-                uniqueItemsToLock.push(product.id);
-            }
+                if (product.enMagasinUniquement) {
+                    return { error: `L'article "${product.nom}" est disponible uniquement à l'atelier.`, status: 400 as const };
+                }
+                if (typeof product.prix !== 'number' || !Number.isFinite(product.prix) || product.prix <= 0) {
+                    return { error: `Tarif invalide pour "${product.nom}".`, status: 400 as const };
+                }
+                if (product.isUnique) {
+                    if (quantity > 1) {
+                        return { error: `L'article "${product.nom}" est une pièce unique.`, status: 400 as const };
+                    }
+                    if (product.stock <= 0) {
+                        return { error: `Désolé, l'article "${product.nom}" vient d'être vendu.`, status: 400 as const };
+                    }
+                    uniqueItemsToLock.push(product.id);
+                } else if (product.stock < quantity) {
+                    return { error: `Produit "${product.nom}" indisponible ou stock insuffisant.`, status: 400 as const };
+                }
 
-            if (!product || (!product.isUnique && product.stock < quantity)) {
-                // Gère les produits en rupture de stock ou invalides
-                return new Response(JSON.stringify({ error: `Produit "${item.nom}" indisponible ou stock insuffisant.` }), { status: 400 });
-            }
+                const unitWeight = parseWeight(product.poids);
+                totalWeight += unitWeight * quantity;
+                if (totalWeight > 10000) {
+                    return { error: "Poids total maximum (10 kg) dépassé.", status: 400 as const };
+                }
 
-            // On s'assure que l'URL de l'image est absolue pour Stripe
-            const imageUrl = product.image?.startsWith('http') ? product.image : `${siteUrl}${product.image}`;
+                const imageUrl = product.image?.startsWith('http')
+                    ? product.image
+                    : (product.image ? `${siteUrl}${product.image}` : undefined);
 
-            // Calcul du poids total côté serveur
-            totalWeight += (parseWeight(product.poids) * quantity);
-
-            line_items.push({
-                price_data: {
-                    currency: 'eur',
-                    product_data: {
-                        name: product.nom,
-                        images: product.image ? [imageUrl] : [],
-                        description: product.description,
+                line_items.push({
+                    price_data: {
+                        currency: 'eur',
+                        product_data: {
+                            name: product.nom,
+                            images: imageUrl ? [imageUrl] : [],
+                            description: product.description || undefined,
+                        },
+                        unit_amount: Math.round(product.prix * 100),
                     },
-                    unit_amount: Math.round(product.prix * 100), // Le prix doit être en centimes
-                },
-                quantity: quantity,
-            });
-        }
+                    quantity,
+                });
 
-        // SÉCURITÉ RACE CONDITION : On met à jour le stock des pièces uniques AVANT de créer la session
-        if (uniqueItemsToLock.length > 0) {
-            uniqueItemsToLock.forEach(idToLock => {
-                const productToLock = productMap.get(idToLock);
-                if (productToLock) {
-                    productToLock.stock = -1; // On réserve l'article en le passant à -1 (réservé)
-                }
-            });
-            await kv.set("boutique:produits", Array.from(productMap.values()));
-        }
-        // SÉCURITÉ : Calcul des frais de port côté serveur
-        let shippingCountry = 'FR';
-        if (shippingMethod === 'mondialrelay') {
-            shippingCountry = relayData?.country || 'FR';
-        } else {
-            shippingCountry = colissimoCountry || 'FR';
-        }
+                summaryParts.push(`${product.nom} (x${quantity})`);
+            }
 
-        const shippingFee = calculFraisPortServeur(totalWeight, shippingMethod, shippingCountry);
+            if (line_items.length === 0) {
+                return { error: "Aucun article valide dans le panier.", status: 400 as const };
+            }
 
-        if (shippingFee > 0) {
-            const methodLabel = shippingMethod === 'mondialrelay' ? 'Mondial Relay' : 'Colissimo';
-            line_items.push({
-                price_data: {
-                    currency: 'eur',
-                    product_data: {
-                        name: `Livraison ${methodLabel}`,
-                        description: shippingMethod === 'mondialrelay' ? `Livraison en Point Relais (${shippingCountry})` : `Livraison à domicile (${shippingCountry})`,
+            const shippingFee = calculFraisPortServeur(totalWeight, method, shippingCountry);
+            if (shippingFee < 0) {
+                return { error: "Livraison indisponible pour ce poids ou cette destination.", status: 400 as const };
+            }
+
+            if (shippingFee > 0) {
+                const methodLabel = method === 'mondialrelay' ? 'Mondial Relay' : 'Colissimo';
+                line_items.push({
+                    price_data: {
+                        currency: 'eur',
+                        product_data: {
+                            name: `Livraison ${methodLabel}`,
+                            description: method === 'mondialrelay'
+                                ? `Livraison en Point Relais (${shippingCountry})`
+                                : `Livraison à domicile (${shippingCountry})`,
+                        },
+                        unit_amount: Math.round(shippingFee * 100),
                     },
-                    unit_amount: Math.round(shippingFee * 100),
-                },
-                quantity: 1,
+                    quantity: 1,
+                });
+            }
+
+            if (uniqueItemsToLock.length > 0) {
+                for (const idToLock of uniqueItemsToLock) {
+                    const productToLock = productMap.get(idToLock);
+                    if (productToLock) {
+                        productToLock.stock = -1;
+                    }
+                }
+                await kv.set("boutique:produits", Array.from(productMap.values()));
+            }
+
+            return {
+                status: 200 as const,
+                line_items,
+                uniqueItemsToLock,
+                orderSummary: summaryParts.join(', ').substring(0, 500),
+            };
+        });
+
+        if ('error' in prepResult) {
+            return new Response(JSON.stringify({ error: prepResult.error }), {
+                status: prepResult.status,
+                headers: NO_STORE,
             });
         }
 
-        if (line_items.length === 0) {
-            return new Response(JSON.stringify({ error: "Aucun article valide dans le panier." }), { status: 400 });
+        lockedIdsForRollback = prepResult.uniqueItemsToLock;
+        const finalShippingCountry = shippingCountry as Stripe.Checkout.SessionCreateParams.ShippingAddressCollection.AllowedCountry;
+
+        const paymentMethodTypes: Stripe.Checkout.SessionCreateParams.PaymentMethodType[] = ['card'];
+        if (finalShippingCountry === 'BE') paymentMethodTypes.push('bancontact');
+        if (finalShippingCountry === 'NL') paymentMethodTypes.push('ideal');
+        if (['FR', 'BE', 'DE', 'LU', 'NL'].includes(finalShippingCountry)) {
+            paymentMethodTypes.push('wero' as Stripe.Checkout.SessionCreateParams.PaymentMethodType);
         }
 
-        // Préparation d'un résumé pour les métadonnées (visible par l'admin dans Stripe)
-        const orderSummary = cartItems
-            .map(item => {
-                const p = productMap.get(item.id);
-                return p ? `${p.nom} (x${item.quantite})` : null;
-            })
-            .filter(Boolean)
-            .join(', ')
-            .substring(0, 500); // Limite de Stripe pour une valeur de metadata
-
-        const infosRelais = relayData ? `${relayData.name} (${relayData.id}) - ${relayData.address}` : '';
-        const paysRelais = relayData ? relayData.country : '';
-
-        const uniqueItemsMetadata = uniqueItemsToLock.join(',');
-        // SÉCURITÉ : Vérification de la cohérence de la livraison et détermination du pays de livraison final
-        // On définit un type plus strict pour s'assurer que la valeur est un code pays valide pour Stripe.
-        let finalShippingCountry: Stripe.Checkout.SessionCreateParams.ShippingAddressCollection.AllowedCountry = 'FR';
-
-        if (shippingMethod === 'mondialrelay' && !infosRelais) {
-            return new Response(JSON.stringify({ error: "Aucun point relais n'a été sélectionné pour la livraison." }), { status: 400 });
-        } else if (shippingMethod === 'mondialrelay') {
-            // On s'assure que le pays du relais est un code valide
-            finalShippingCountry = paysRelais as Stripe.Checkout.SessionCreateParams.ShippingAddressCollection.AllowedCountry;
-        } else { // Colissimo : on utilise directement le pays choisi
-            finalShippingCountry = (colissimoCountry || 'FR') as Stripe.Checkout.SessionCreateParams.ShippingAddressCollection.AllowedCountry;
-        }
-
-        // Ajout dynamique des méthodes de paiement locales
-const paymentMethodTypes: Stripe.Checkout.SessionCreateParams.PaymentMethodType[] = ['card'];
-if (finalShippingCountry === 'BE') {
-    paymentMethodTypes.push('bancontact');
-}
-if (finalShippingCountry === 'NL') {
-    paymentMethodTypes.push('ideal');
-}
-const weroCountries = ['FR', 'BE', 'DE', 'LU', 'NL'];
-if (weroCountries.includes(finalShippingCountry)) {
-    paymentMethodTypes.push('wero' as Stripe.Checkout.SessionCreateParams.PaymentMethodType);
-}
-
-        // On définit un délai d'expiration de 30 minutes (1800 secondes) au lieu des 24h par défaut.
         const expiresAt = Math.floor(Date.now() / 1000) + 1800;
+        const uniqueItemsMetadata = prepResult.uniqueItemsToLock.join(',');
+        const paysRelais = method === 'mondialrelay' ? shippingCountry : '';
 
         const session = await stripe.checkout.sessions.create({
             payment_method_types: paymentMethodTypes,
-            line_items: line_items,
+            line_items: prepResult.line_items,
             mode: 'payment',
             expires_at: expiresAt,
-            // --- AJOUTS ICI ---
-            metadata: { // Pour le dashboard
-                details_commande: orderSummary,
-                mode_livraison: shippingMethod || 'colissimo',
+            metadata: {
+                details_commande: prepResult.orderSummary,
+                mode_livraison: method,
                 infos_relais: infosRelais,
                 pays_relais: paysRelais,
-                locked_unique_items: uniqueItemsMetadata // On sauvegarde les ID des articles verrouillés
+                locked_unique_items: uniqueItemsMetadata,
             },
             shipping_address_collection: {
-                // SÉCURITÉ RENFORCÉE : On n'autorise QUE le pays de destination calculé.
                 allowed_countries: [finalShippingCountry],
             },
-            phone_number_collection: {
-                enabled: true, // Optionnel mais recommandé pour le livreur
-            },
-            // ------------------
-            payment_intent_data: { // Pour la facture
+            phone_number_collection: { enabled: true },
+            payment_intent_data: {
                 metadata: {
-                    details_commande: orderSummary,
-                    mode_livraison: shippingMethod || 'colissimo',
+                    details_commande: prepResult.orderSummary,
+                    mode_livraison: method,
                     infos_relais: infosRelais,
                     pays_relais: paysRelais,
-                    locked_unique_items: uniqueItemsMetadata
-                }
+                    locked_unique_items: uniqueItemsMetadata,
+                },
             },
-            success_url: `${siteUrl}/success?session_id={CHECKOUT_SESSION_ID}`, // Redirection après succès
-            cancel_url: `${siteUrl}/cancel?session_id={CHECKOUT_SESSION_ID}`, // Redirection après annulation
+            success_url: `${siteUrl}/success?session_id={CHECKOUT_SESSION_ID}`,
+            cancel_url: `${siteUrl}/cancel?session_id={CHECKOUT_SESSION_ID}`,
         });
 
-        return new Response(JSON.stringify({ sessionId: session.id, url: session.url }), { status: 200 });
-
+        return new Response(JSON.stringify({ sessionId: session.id, url: session.url }), {
+            status: 200,
+            headers: NO_STORE,
+        });
     } catch (error) {
-        console.error("Erreur lors de la création de la session de paiement Stripe:", error);
-        return new Response(JSON.stringify({ error: "Erreur lors de la création de la session de paiement." }), { status: 500 });
+        if (lockedIdsForRollback.length > 0) {
+            try {
+                await withCatalogLock(async () => {
+                    const data = await kv.get<Produit[]>("boutique:produits");
+                    if (!Array.isArray(data)) return;
+                    let modified = false;
+                    for (const id of lockedIdsForRollback) {
+                        const prod = data.find((p) => p && p.id === id);
+                        if (prod && prod.stock === -1) {
+                            prod.stock = 1;
+                            modified = true;
+                        }
+                    }
+                    if (modified) await kv.set("boutique:produits", data);
+                });
+            } catch (rollbackErr) {
+                console.error("Erreur rollback pièces uniques:", rollbackErr);
+            }
+        }
+        console.error("Erreur lors de la création de la session Stripe:", error);
+        return new Response(JSON.stringify({ error: "Erreur lors de la création de la session de paiement." }), {
+            status: 500,
+            headers: NO_STORE,
+        });
     }
 };

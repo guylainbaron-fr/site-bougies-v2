@@ -1,19 +1,10 @@
 // src/pages/google-shopping.xml.ts
 import type { APIRoute } from 'astro';
 import { kv } from '../lib/kv';
-import type { Produit } from './api/gestion-produits';
+import type { Produit } from '../lib/produits-admin';
+import { escapeXml, isSafeImageUrl } from '../lib/security';
 
 export const prerender = false;
-
-function escapeXml(unsafe: string | null | undefined): string {
-  if (!unsafe) return '';
-  return unsafe
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&apos;');
-}
 
 export const GET: APIRoute = async ({ request }) => {
   const url = new URL(request.url);
@@ -50,7 +41,7 @@ export const GET: APIRoute = async ({ request }) => {
     if (p.parfum) fullDescription += ` Senteur : ${p.parfum}.`;
     if (p.poids) fullDescription += ` Poids : ${p.poids}.`;
 
-    const mainImage = p.image || `${siteUrl}/images/logo_512.png`;
+    const mainImage = isSafeImageUrl(p.image) ? p.image.trim() : `${siteUrl}/images/logo_512.png`;
     const priceStr = `${Number(p.prix).toFixed(2)} EUR`;
 
     // Disponibilité : tous les articles conservés dans ce flux sont disponibles
@@ -74,14 +65,10 @@ export const GET: APIRoute = async ({ request }) => {
 
     // Images additionnelles (image2, image3, image4)
     const additionalImagesXml: string[] = [];
-    if (p.image2 && p.image2.trim()) {
-      additionalImagesXml.push(`<g:additional_image_link>${escapeXml(p.image2.trim())}</g:additional_image_link>`);
-    }
-    if (p.image3 && p.image3.trim()) {
-      additionalImagesXml.push(`<g:additional_image_link>${escapeXml(p.image3.trim())}</g:additional_image_link>`);
-    }
-    if (p.image4 && p.image4.trim()) {
-      additionalImagesXml.push(`<g:additional_image_link>${escapeXml(p.image4.trim())}</g:additional_image_link>`);
+    for (const extraImg of [p.image2, p.image3, p.image4]) {
+      if (isSafeImageUrl(extraImg)) {
+        additionalImagesXml.push(`<g:additional_image_link>${escapeXml(extraImg!.trim())}</g:additional_image_link>`);
+      }
     }
 
     return `
@@ -107,7 +94,7 @@ export const GET: APIRoute = async ({ request }) => {
 <rss version="2.0" xmlns:g="http://base.google.com/ns/1.0">
   <channel>
     <title>Google Shopping Feed | Jean-François &amp; Aniuta</title>
-    <link>${siteUrl}/boutique</link>
+    <link>${escapeXml(siteUrl)}/boutique</link>
     <description>Catalogue officiel des créations artisanales de Jean-François et Aniuta (Bougies et Sculptures).</description>
     ${itemsXml}
   </channel>

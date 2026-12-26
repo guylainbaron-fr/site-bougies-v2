@@ -77,7 +77,7 @@ const schemaData = JSON.stringify({
   description="Consultez les mentions légales, les conditions générales de vente (CGV) et la politique de confidentialité du site Jean François & ANIUTA."
   pageId={pageId}
 >
-  <script type="application/ld+json" slot="head" set:html={schemaData}></script>
+  <script type="application/ld+json" slot="head" set:html={schemaData.replace(/</g, '\\u003c')}></script>
 
     <section id="mentions-legales">
         <div class="container">

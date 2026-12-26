@@ -75,7 +75,7 @@ const schemaData = JSON.stringify({
   description="Vous avez une question sur nos sculptures ou nos bougies ? Contactez-nous par téléphone, e-mail, ou visitez notre atelier à Chasseradès (48)."
   pageId={pageId}
 >
-  <script type="application/ld+json" slot="head" set:html={schemaData}></script>
+  <script type="application/ld+json" slot="head" set:html={schemaData.replace(/</g, '\\u003c')}></script>
 
     <section id="contact-page">
         <div class="container">
@@ -114,6 +114,7 @@ const schemaData = JSON.stringify({
                             <p>Suivez les actualités de notre atelier artisanal en Lozère : nouvelles sculptures sur bois et créations de bougies parfumées en direct sur votre téléphone.</p>
                             <a href="https://whatsapp.com/channel/0029VbBimwMHQbS9rBEXXu0T" 
                                target="_blank" 
+                               rel="noopener noreferrer"
                                class="whatsapp-btn" 
                                title="Rejoindre la chaîne WhatsApp de Jean-François et Aniuta">
                                  <i class="fab fa-whatsapp" aria-hidden="true"></i> Rejoindre la chaîne WhatsApp

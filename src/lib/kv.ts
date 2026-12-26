@@ -1,14 +1,15 @@
 // src/lib/kv.ts
 import { createClient } from "@vercel/kv";
+import { createHash, timingSafeEqual } from "node:crypto";
 
-// Comparaison sécurisée contre les attaques temporelles
-function safeCompare(a: string, b: string) {
-  if (a.length !== b.length) return false;
-  let result = 0;
-  for (let i = 0; i < a.length; i++) {
-    result |= a.charCodeAt(i) ^ b.charCodeAt(i);
+// Comparaison à temps constant insensible à la longueur
+function safeCompare(a: string | undefined | null, b: string | undefined | null): boolean {
+  if (typeof a !== "string" || typeof b !== "string" || a.length === 0 || b.length === 0) {
+    return false;
   }
-  return result === 0;
+  const ha = createHash("sha256").update(a, "utf8").digest();
+  const hb = createHash("sha256").update(b, "utf8").digest();
+  return timingSafeEqual(ha, hb);
 }
 
 export const kv = createClient({
@@ -16,7 +17,14 @@ export const kv = createClient({
   token: import.meta.env.KV_REST_API_TOKEN,
 });
 
-export function verifyAdminToken(request: Request) {
+export function verifyAdminToken(request: Request): boolean {
+  const expected = import.meta.env.ADMIN_TOKEN;
+  if (typeof expected !== "string" || expected.length === 0) {
+    return false;
+  }
   const auth = request.headers.get("Authorization");
-  return auth && auth.startsWith("Bearer ") && safeCompare(auth.substring(7), import.meta.env.ADMIN_TOKEN);
+  if (!auth) return false;
+  const match = auth.match(/^Bearer\s+(.+)$/i);
+  if (!match) return false;
+  return safeCompare(match[1], expected);
 }

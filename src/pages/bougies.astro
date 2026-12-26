@@ -112,7 +112,7 @@ const schemaData = JSON.stringify({
     pageId={pageId}
 >
     <Fragment slot="head">
-      <script type="application/ld+json" set:html={schemaData}></script>
+      <script type="application/ld+json" set:html={schemaData.replace(/</g, '\\u003c')}></script>
     </Fragment>
 
 <section id="nouveautes-amanite-girolle" style="background-color: var(--fond-ecume);">

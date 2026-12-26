@@ -57,7 +57,7 @@ const schemaData = JSON.stringify({
   description="Découvrez les témoignages de nos clients. Le réalisme de nos bougies cèpes et la qualité de nos sculptures bois font la fierté de l'artisanat lozérien."
   pageId={pageId}
 >
-<script type="application/ld+json" slot="head" set:html={schemaData}></script>
+<script type="application/ld+json" slot="head" set:html={schemaData.replace(/</g, '\\u003c')}></script>
 
     <section id="apropos-livre">
         <div class="container">

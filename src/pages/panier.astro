@@ -28,7 +28,7 @@ const schemaData = JSON.stringify({
   pageId={pageId}
 >
   <meta name="robots" content="noindex, nofollow" slot="head" />
-  <script type="application/ld+json" slot="head" set:html={schemaData}></script>
+  <script type="application/ld+json" slot="head" set:html={schemaData.replace(/</g, '\\u003c')}></script>
     <style>
     /* 1. ZONE DE SÉLECTION */
     .mr-selection-wrapper {
@@ -404,7 +404,7 @@ const schemaData = JSON.stringify({
         </button>
 
         <p class="checkout-cgv-notice">
-            En validant votre commande, vous acceptez sans réserve nos <a href="/mentions-legales" target="_blank">Conditions Générales de Vente</a>.
+            En validant votre commande, vous acceptez sans réserve nos <a href="/mentions-legales" target="_blank" rel="noopener noreferrer">Conditions Générales de Vente</a>.
         </p>
 
         <a href="/boutique" class="btn-continue-shopping">
@@ -479,6 +479,25 @@ const schemaData = JSON.stringify({
 </MainLayout>
 
 <script is:inline>
+    const escapeHtml = (value) => String(value ?? '').replace(/[&<>"']/g, (ch) => ({
+        '&': '&amp;',
+        '<': '&lt;',
+        '>': '&gt;',
+        '"': '&quot;',
+        "'": '&#39;'
+    }[ch]));
+
+    const safeImgUrl = (url) => {
+        const str = String(url || '').trim();
+        if (str.startsWith('/') && !str.startsWith('//')) return str;
+        try {
+            const u = new URL(str);
+            return (u.protocol === 'https:' || u.protocol === 'http:') ? u.href : '/images/logo-entreprise.webp';
+        } catch {
+            return '/images/logo-entreprise.webp';
+        }
+    };
+
     /**
      * --- GESTION DES NOTIFICATIONS (TOASTS) ---
      */
@@ -488,8 +507,10 @@ const schemaData = JSON.stringify({
         
         const toast = document.createElement('div');
         toast.className = 'toast-message';
-        const icon = type === 'delete' ? '✕' : '✓';
-        toast.innerHTML = `<span>${icon}</span> ${message}`;
+        const iconSpan = document.createElement('span');
+        iconSpan.textContent = type === 'delete' ? '✕' : '✓';
+        toast.appendChild(iconSpan);
+        toast.appendChild(document.createTextNode(' ' + String(message ?? '')));
         
         container.appendChild(toast);
 
@@ -704,11 +725,11 @@ window.closeMRModal = () => {
     
     try {
         // Ajout du paramètre country dans l'appel
-        const response = await fetch(`/api/mondial-relay?cp=${cp}&pays=${country}&poids=${poids}`);
+        const response = await fetch(`/api/mondial-relay?cp=${encodeURIComponent(cp)}&pays=${encodeURIComponent(country)}&poids=${encodeURIComponent(poids)}`);
         const data = await response.json();
 
         if (data.error) {
-            resultsDiv.innerHTML = `<p style="color:red; font-size:0.8rem; text-align:center;">Erreur : ${data.error}</p>`;
+            resultsDiv.innerHTML = `<p style="color:red; font-size:0.8rem; text-align:center;">Erreur : ${escapeHtml(data.error)}</p>`;
             return;
         }
 
@@ -724,15 +745,15 @@ window.closeMRModal = () => {
 
             const horairesHtml = (point.horaires && point.horaires.length > 0) 
     ? `<div class="relay-horaires">
-        ${point.horaires.map(h => `<span>${h}</span>`).join('')}
+        ${point.horaires.map(h => `<span>${escapeHtml(h)}</span>`).join('')}
        </div>`
     : '';
 
             card.innerHTML = `
                 <div style="flex: 1; text-align: left; padding-right: 15px;">
-                    <strong>${point.nom}</strong>
-                    <p>${point.adresse}</p>
-                    <p style="color: var(--bois-flotte); font-size: 0.8rem;">${point.cp} ${point.ville}</p>
+                    <strong>${escapeHtml(point.nom)}</strong>
+                    <p>${escapeHtml(point.adresse)}</p>
+                    <p style="color: var(--bois-flotte); font-size: 0.8rem;">${escapeHtml(point.cp)} ${escapeHtml(point.ville)}</p>
                     ${horairesHtml}
                 </div>
                 <div style="display: flex; align-items: center; justify-content: center; width: 40px; flex-shrink: 0;">
@@ -770,7 +791,7 @@ window.closeMRModal = () => {
                 const relayDisplay = document.getElementById('relay-display');
 
                 if (infoText) {
-                    infoText.innerHTML = `<strong>${point.nom}</strong><br>${point.adresse}, ${point.cp} ${point.ville}<br><strong>${countryName}</strong>`;
+                    infoText.innerHTML = `<strong>${escapeHtml(point.nom)}</strong><br>${escapeHtml(point.adresse)}, ${escapeHtml(point.cp)} ${escapeHtml(point.ville)}<br><strong>${escapeHtml(countryName)}</strong>`;
                 }
 
                 relayDisplay?.classList.remove('hidden');
@@ -789,7 +810,7 @@ window.closeMRModal = () => {
             resultsDiv.appendChild(card);
         });
     } catch (e) {
-        resultsDiv.innerHTML = `<p style="color:red; font-size:0.8rem; text-align:center;">Erreur de recherche: ${e.message}</p>`;
+        resultsDiv.innerHTML = `<p style="color:red; font-size:0.8rem; text-align:center;">Erreur de recherche : ${escapeHtml(e?.message || 'Erreur réseau')}</p>`;
     }
 };
 
@@ -894,16 +915,16 @@ window.closeMRModal = () => {
             listDiv.innerHTML += `
                 <div class="panier-item-card">
                     <div class="p-img-container">
-                        <img src="${item.image}" alt="${item.nom}" onerror="this.src='/images/logo-entreprise.webp'">
+                        <img src="${escapeHtml(safeImgUrl(item.image))}" alt="${escapeHtml(item.nom)}" onerror="this.src='/images/logo-entreprise.webp'">
                     </div>
                     <div class="p-info">
-                        <h4>${item.nom}</h4>
-                        <span class="p-meta">${item.poids}g — ${item.prix.toFixed(2)}€/unité</span>
+                        <h4>${escapeHtml(item.nom)}</h4>
+                        <span class="p-meta">${escapeHtml(item.poids)}g — ${Number(item.prix || 0).toFixed(2)}€/unité</span>
                     </div>
                     <div class="p-actions">
                         <div class="p-qty-selector">
                             <button onclick="updateQty(${index}, -1)">−</button>
-                            <span class="qty-num">${item.quantite}</span>
+                            <span class="qty-num">${Number(item.quantite || 1)}</span>
                             <button 
                                 onclick="updateQty(${index}, 1)" 
                                 ${canNotAdd ? 'disabled style="opacity:0.2; cursor:not-allowed;"' : ''}
